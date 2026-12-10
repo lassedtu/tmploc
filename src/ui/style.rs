@@ -1,8 +1,9 @@
 //! The stylesheet. Colors come from `@tl_*` names that [`crate::theme`]
 //! defines, so a theme change only replaces those definitions.
 
-/// Room around the launcher for its shadow, in logical pixels.
-pub const SHADOW_MARGIN: i32 = 20;
+/// Room around the launcher, in logical pixels. The launcher has no drop
+/// shadow: a layer surface clips the shadow at its edge, which looks bad.
+pub const SHADOW_MARGIN: i32 = 0;
 
 pub const BASE_CSS: &str = r"
 window.tmploc-window,
@@ -15,7 +16,6 @@ window.tmploc-window.background {
   color: @tl_foreground;
   border: 1px solid alpha(@tl_foreground, 0.12);
   border-radius: 14px;
-  box-shadow: 0 14px 44px @tl_shadow, 0 2px 8px alpha(black, 0.12);
 }
 
 .tmploc-search,
@@ -184,7 +184,7 @@ list.tmploc-results > row:selected {
   background-color: @tl_glass_elevated;
   border: 1px solid @tl_border;
   border-radius: 11px;
-  box-shadow: 0 10px 28px @tl_shadow;
+  box-shadow: 0 6px 16px alpha(black, 0.22);
   padding: 5px;
   margin: 0 10px 44px 0;
   color: @tl_foreground;

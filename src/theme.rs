@@ -320,10 +320,6 @@ impl Tokens {
                 rgb.r, rgb.g, rgb.b
             );
         }
-        // Keep the shadow under 0.5 alpha, so the blur rule with
-        // ignore_alpha 0.5 does not blur the shadow.
-        let shadow = if self.dark { "0.40" } else { "0.16" };
-        let _ = writeln!(css, "@define-color tl_shadow rgba(0,0,0,{shadow});");
         css
     }
 }
