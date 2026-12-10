@@ -6,6 +6,8 @@ open applications, files, commands and links.
 tmploc is not a new idea. Raycast and oma-cast gave the ideas for
 tmploc. This project is my version of these launchers.
 
+![The tmploc launcher with favorites, recent items, quicklinks and commands](docs/screenshots/main.png)
+
 ## 1. The name
 
 The name "tmploc" is a short form of "temporal locality". Temporal
@@ -43,6 +45,21 @@ These features are available:
 - Colors from the current Omarchy theme. When you change the theme,
   tmploc changes its colors immediately.
 - A background process (daemon) that keeps tmploc ready to open.
+
+| Search | Actions |
+| ------ | ------- |
+| ![Application search with the matched text in the accent color](docs/screenshots/search.png) | ![The action panel of a result](docs/screenshots/actions.png) |
+
+| Calculator | Unit conversion |
+| ---------- | --------------- |
+| ![The calculator result for sqrt(2) * 10](docs/screenshots/calculator.png) | ![The conversion of 10 km to miles](docs/screenshots/conversion.png) |
+
+| Emoji |
+| ----- |
+| ![The emoji view with results for "party"](docs/screenshots/emoji.png) |
+
+The colors in the screenshots come from my Omarchy theme. tmploc uses
+the colors of your theme.
 
 Later versions will add more features. Examples are clipboard history,
 snippets, window management, system commands and an updater.
@@ -243,4 +260,5 @@ delete these directories:
 
 ## 11. License
 
-The license is not decided at this time.
+tmploc is free and unencumbered software in the public domain. For more
+information, refer to the [UNLICENSE](UNLICENSE) file.
