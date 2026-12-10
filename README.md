@@ -6,6 +6,10 @@ open applications, files, commands and links.
 tmploc is not a new idea. Raycast and oma-cast gave the ideas for
 tmploc. This project is my version of these launchers.
 
+> **NOTE:** tmploc operates on Omarchy, but I do not support DHH (David
+> Heinemeier Hansson) in any way, shape or form. I also do not support
+> his political beliefs.
+
 ![The tmploc launcher with favorites, recent items, quicklinks and commands](docs/screenshots/main.png)
 
 ## 1. The name
