@@ -35,7 +35,8 @@ fi
 if command -v minisign >/dev/null; then
   sign=(minisign -S -s "$key" -m)
 elif command -v rsign >/dev/null; then
-  sign=(rsign sign -s "$key" -x dist/latest.json.minisig)
+  # -W: the key has no password.
+  sign=(rsign sign -W -s "$key" -x dist/latest.json.minisig)
 else
   echo "Install minisign or rsign2 to sign the release." >&2
   exit 1

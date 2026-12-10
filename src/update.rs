@@ -170,13 +170,18 @@ pub struct Source {
 }
 
 impl Source {
-    /// The source from the settings, or `None` if it is not set.
+    /// The source from the settings. An empty value means the official
+    /// value. `None` if there is no source.
     pub fn from_config(config: &crate::config::UpdatesConfig) -> Option<Self> {
-        let url = config.url.trim();
-        let key = config.public_key.trim();
-        (!url.is_empty() && !key.is_empty()).then(|| Self {
-            url: url.to_owned(),
-            public_key: key.to_owned(),
+        let or_official = |value: &str, official: &'static str| {
+            let value = value.trim();
+            if value.is_empty() { official } else { value }.to_owned()
+        };
+        let url = or_official(&config.url, crate::config::RELEASE_URL);
+        let key = or_official(&config.public_key, crate::config::RELEASE_PUBLIC_KEY);
+        (!url.is_empty() && !key.is_empty()).then_some(Self {
+            url,
+            public_key: key,
         })
     }
 }
@@ -530,6 +535,19 @@ mod tests {
         for bad in ["1.2", "1.2.3.4", "a.b.c", "1.2.3-", ""] {
             assert!(Version::parse(bad).is_none(), "{bad}");
         }
+    }
+
+    #[test]
+    fn the_official_source_is_valid() {
+        let source = Source::from_config(&crate::config::UpdatesConfig::default()).unwrap();
+        assert!(source.url.starts_with("https://"));
+        assert!(minisign_verify::PublicKey::from_base64(&source.public_key).is_ok());
+        // An empty setting means the official value.
+        let config = crate::config::UpdatesConfig {
+            url: "  ".into(),
+            ..Default::default()
+        };
+        assert_eq!(Source::from_config(&config), Some(source));
     }
 
     #[test]

@@ -240,10 +240,11 @@ pub struct CurrencyConfig {
     pub default: String,
 }
 
-/// The release source of the official builds. Empty until the first
-/// public release.
-pub const RELEASE_URL: &str = "";
-pub const RELEASE_PUBLIC_KEY: &str = "";
+/// The release source of the official builds: the `latest.json` file of
+/// the newest GitHub release, and the public key that signs it.
+pub const RELEASE_URL: &str =
+    "https://github.com/lassedtu/tmploc/releases/latest/download/latest.json";
+pub const RELEASE_PUBLIC_KEY: &str = "RWT6zdypOOd4f5R3ufMQgI5jzOV86b7xD/wy7SnXiRB42FGiwe3z9ijZ";
 
 #[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
 #[serde(default)]
