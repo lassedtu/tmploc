@@ -38,6 +38,7 @@ These features are available:
 - Custom commands. A custom command runs a program that you set.
 - System commands: lock, suspend, log out, reboot and shut down.
 - A process manager.
+- Diagnostics: the status of tmploc and a report that you can copy.
 - Window management on Hyprland: find, focus, move, float and close
   windows, and go to a workspace.
 - Quicklinks. A quicklink is a shortcut to a web address or to a local
@@ -271,8 +272,11 @@ password manager marks as secret.
 
 ## 9. Problems
 
-1. Run `tmploc status`. Make sure that the daemon operates.
-2. Read the log file `~/.local/state/tmploc/tmploc.log`.
+1. Run `tmploc status`, or run the command "Show Diagnostics" in the
+   launcher. Lines with a problem start with `PROBLEM:`. In the
+   launcher, they show first.
+2. Read the log file `~/.local/state/tmploc/tmploc.log`. The command
+   "Show Diagnostics" can open it.
 3. To get more log data, stop the daemon and run it in a terminal:
 
    ```sh

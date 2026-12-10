@@ -307,63 +307,111 @@ impl Launcher {
     }
 
     fn status(&self) -> String {
+        providers::diagnostics::report(&self.diagnostics())
+    }
+
+    /// The facts that `tmploc status` and the diagnostics view show.
+    fn diagnostics(&self) -> Vec<providers::diagnostics::Line> {
+        use providers::diagnostics::Line;
         let st = self.state.borrow();
         let files = if !st.config.providers.files {
-            "off".to_owned()
+            Line::ok("files", "off")
         } else if st.indexing {
-            format!("{} entries (indexing)", st.file_index.entries.len())
+            Line::ok(
+                "files",
+                format!("{} entries (indexing)", st.file_index.entries.len()),
+            )
+        } else if st.file_index.truncated {
+            Line::problem(
+                "files",
+                format!(
+                    "{} entries, the limit is reached (increase files.max_entries)",
+                    st.file_index.entries.len()
+                ),
+            )
         } else {
-            format!(
-                "{} entries{}",
-                st.file_index.entries.len(),
-                if st.file_index.truncated {
-                    " (limit reached)"
-                } else {
-                    ""
-                }
+            Line::ok("files", format!("{} entries", st.file_index.entries.len()))
+        };
+        let config = match &st.config_error {
+            Some(e) => Line::problem("config", format!("{e} (tmploc uses the defaults)")),
+            None if paths::config_file().exists() => {
+                Line::ok("config", paths::display(&paths::config_file()))
+            }
+            None => Line::ok("config", "defaults (no config file)"),
+        };
+        let hyprland = if !st.config.providers.windows {
+            Line::ok("hyprland", "windows off")
+        } else if std::env::var_os("HYPRLAND_INSTANCE_SIGNATURE").is_none() {
+            Line::ok("hyprland", "not running under Hyprland")
+        } else {
+            match crate::hyprland::clients() {
+                Some(c) => Line::ok("hyprland", format!("connected, {} windows", c.len())),
+                None => Line::problem("hyprland", "cannot read the windows from the socket"),
+            }
+        };
+        let clipboard = match (st.config.clipboard.enabled, st.watcher.is_some()) {
+            (false, _) => Line::ok("clipboard", "off"),
+            (true, true) => Line::ok("clipboard", "on"),
+            (true, false) => Line::problem("clipboard", "on, but wl-paste does not operate"),
+        };
+        let history = if st.storage.is_some() {
+            Line::ok(
+                "history",
+                format!(
+                    "{} items, {} favorites, {} past queries",
+                    st.user.usage.len(),
+                    st.user.favorites.len(),
+                    st.queries.len()
+                ),
+            )
+        } else {
+            Line::problem(
+                "history",
+                format!(
+                    "the database is not available ({})",
+                    paths::display(&paths::database_file())
+                ),
             )
         };
-        let config_line = match &st.config_error {
-            Some(e) => format!("error, using defaults ({e})"),
-            None if paths::config_file().exists() => paths::display(&paths::config_file()),
-            None => "defaults (no config file)".to_owned(),
-        };
-        [
-            format!("pid:          {}", std::process::id()),
-            format!("uptime:       {}s", self.started.elapsed().as_secs()),
-            format!("visible:      {}", self.w.window.is_visible()),
-            format!(
-                "window:       {}",
-                if self.layer_shell {
-                    "layer shell"
-                } else {
-                    "normal window"
-                }
+        let log_size = std::fs::metadata(paths::log_file()).map_or(0, |m| m.len());
+        let mut lines = vec![
+            Line::ok("version", env!("CARGO_PKG_VERSION")),
+            Line::ok("pid", std::process::id().to_string()),
+            Line::ok("uptime", format!("{}s", self.started.elapsed().as_secs())),
+            Line::ok("visible", self.w.window.is_visible().to_string()),
+            if self.layer_shell {
+                Line::ok("window", "layer shell")
+            } else {
+                Line::ok("window", "normal window")
+            },
+            Line::ok("theme", st.theme_source.to_string()),
+            config,
+            Line::ok("applications", st.catalog.apps.len().to_string()),
+            Line::ok("quicklinks", st.catalog.quicklinks.len().to_string()),
+            Line::ok("snippets", st.catalog.snippets.len().to_string()),
+            Line::ok(
+                "commands",
+                format!(
+                    "{} custom, {} system",
+                    st.catalog.scripts.len(),
+                    st.catalog.system.len()
+                ),
             ),
-            format!("theme:        {}", st.theme_source),
-            format!("config:       {config_line}"),
-            format!("applications: {}", st.catalog.apps.len()),
-            format!("quicklinks:   {}", st.catalog.quicklinks.len()),
-            format!("files:        {files}"),
-            format!(
-                "clipboard:    {}",
-                if st.watcher.is_some() { "on" } else { "off" }
+            files,
+            hyprland,
+            clipboard,
+            history,
+            Line::ok(
+                "log",
+                format!(
+                    "{} ({} KiB)",
+                    paths::display(&paths::log_file()),
+                    log_size / 1024
+                ),
             ),
-            format!(
-                "history:      {}",
-                if st.storage.is_some() {
-                    format!(
-                        "{} items, {} favorites, {} past queries",
-                        st.user.usage.len(),
-                        st.user.favorites.len(),
-                        st.queries.len()
-                    )
-                } else {
-                    "not available".to_owned()
-                }
-            ),
-        ]
-        .join("\n")
+        ];
+        lines.extend(providers::diagnostics::tools(st.config.clipboard.enabled));
+        lines
     }
 
     // ---- theme ----------------------------------------------------------
@@ -599,6 +647,9 @@ impl Launcher {
 
     fn refresh_results(self: &Rc<Self>) {
         let query = self.w.entry.text().to_string();
+        // Read before the state is borrowed: it borrows the state too.
+        let diagnostics =
+            (self.state.borrow().view == View::Diagnostics).then(|| self.diagnostics());
         let (generation, search_files) = {
             let mut st = self.state.borrow_mut();
             st.generation += 1;
@@ -611,6 +662,11 @@ impl Launcher {
                 View::Main => st.catalog.search(&query, &st.config, &st.user),
                 View::Emoji => providers::emoji::search(&query, &st.user, EMOJI_RESULTS),
                 View::Snippets => providers::snippets::search(&query, &st.catalog.snippets),
+                View::Diagnostics => providers::diagnostics::items(
+                    &query,
+                    diagnostics.as_deref().unwrap_or_default(),
+                    paths::log_file(),
+                ),
                 View::Processes => {
                     providers::processes::search(&query, &st.processes, PROCESS_RESULTS)
                 }

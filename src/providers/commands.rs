@@ -56,6 +56,15 @@ const COMMANDS: &[Spec] = &[
         confirm: None,
     },
     Spec {
+        id: "diagnostics",
+        title: "Show Diagnostics",
+        subtitle: "Show the status of tmploc and copy a report",
+        keywords: &["status", "debug", "log", "problem", "health"],
+        icon: "dialog-information",
+        action: Kind::View(View::Diagnostics),
+        confirm: None,
+    },
+    Spec {
         id: "settings",
         title: "Open tmploc Settings",
         subtitle: "Edit ~/.config/tmploc/config.toml",

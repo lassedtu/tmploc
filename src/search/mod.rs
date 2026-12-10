@@ -77,6 +77,7 @@ pub enum View {
     Clipboard,
     Snippets,
     Processes,
+    Diagnostics,
 }
 
 impl View {
@@ -88,6 +89,7 @@ impl View {
             Self::Clipboard => Some("Clipboard"),
             Self::Snippets => Some("Snippets"),
             Self::Processes => Some("Processes"),
+            Self::Diagnostics => Some("Diagnostics"),
         }
     }
 
@@ -98,6 +100,7 @@ impl View {
             Self::Clipboard => "Search the clipboard history",
             Self::Snippets => "Search snippets",
             Self::Processes => "Search processes by name, PID or command",
+            Self::Diagnostics => "Search the diagnostics",
         }
     }
 }
