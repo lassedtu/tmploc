@@ -16,11 +16,39 @@ pub struct Usage {
     pub last_used: i64,
 }
 
+/// The personal data that ranking and the empty view use.
+#[derive(Clone, Debug, Default)]
+pub struct UserData {
+    pub usage: HashMap<String, Usage>,
+    /// Favorite item ids, in display order.
+    pub favorites: Vec<String>,
+}
+
+impl UserData {
+    pub fn is_favorite(&self, id: &str) -> bool {
+        self.favorites.iter().any(|f| f == id)
+    }
+}
+
+/// The longest query that the query history keeps.
+pub const MAX_QUERY_LEN: usize = 100;
+/// The number of queries that the query history keeps.
+pub const MAX_QUERIES: usize = 100;
+
 const MIGRATIONS: &[&str] = &[
     // 1: usage history.
     "CREATE TABLE usage (
         id        TEXT PRIMARY KEY NOT NULL,
         count     INTEGER NOT NULL DEFAULT 0,
+        last_used INTEGER NOT NULL
+    ) STRICT;",
+    // 2: favorites and the query history.
+    "CREATE TABLE favorites (
+        id       TEXT PRIMARY KEY NOT NULL,
+        position INTEGER NOT NULL
+    ) STRICT;
+    CREATE TABLE queries (
+        query     TEXT PRIMARY KEY NOT NULL,
         last_used INTEGER NOT NULL
     ) STRICT;",
 ];
@@ -94,6 +122,88 @@ impl Storage {
         Ok(())
     }
 
+    pub fn user_data(&self) -> rusqlite::Result<UserData> {
+        Ok(UserData {
+            usage: self.all()?,
+            favorites: self.favorites()?,
+        })
+    }
+
+    pub fn favorites(&self) -> rusqlite::Result<Vec<String>> {
+        let mut stmt = self
+            .conn
+            .prepare("SELECT id FROM favorites ORDER BY position, id")?;
+        let rows = stmt.query_map([], |r| r.get::<_, String>(0))?;
+        rows.collect()
+    }
+
+    pub fn add_favorite(&self, id: &str) -> rusqlite::Result<()> {
+        self.conn.execute(
+            "INSERT OR IGNORE INTO favorites (id, position)
+             VALUES (?1, (SELECT COALESCE(MAX(position), 0) + 1 FROM favorites))",
+            params![id],
+        )?;
+        Ok(())
+    }
+
+    pub fn remove_favorite(&self, id: &str) -> rusqlite::Result<()> {
+        self.conn
+            .execute("DELETE FROM favorites WHERE id = ?1", params![id])?;
+        Ok(())
+    }
+
+    /// Moves a favorite one place up (`-1`) or down (`1`).
+    pub fn move_favorite(&self, id: &str, delta: i64) -> rusqlite::Result<()> {
+        let mut ids = self.favorites()?;
+        let Some(from) = ids.iter().position(|f| f == id) else {
+            return Ok(());
+        };
+        let to = (from as i64 + delta).clamp(0, ids.len() as i64 - 1) as usize;
+        let moved = ids.remove(from);
+        ids.insert(to, moved);
+        let tx = self.conn.unchecked_transaction()?;
+        for (position, id) in ids.iter().enumerate() {
+            tx.execute(
+                "UPDATE favorites SET position = ?1 WHERE id = ?2",
+                params![position as i64, id],
+            )?;
+        }
+        tx.commit()
+    }
+
+    /// Saves a query in the query history. Long queries are not saved.
+    pub fn record_query(&self, query: &str, at: i64) -> rusqlite::Result<()> {
+        let query = query.trim();
+        if query.is_empty() || query.chars().count() > MAX_QUERY_LEN {
+            return Ok(());
+        }
+        self.conn.execute(
+            "INSERT INTO queries (query, last_used) VALUES (?1, ?2)
+             ON CONFLICT(query) DO UPDATE SET last_used = ?2",
+            params![query, at],
+        )?;
+        self.conn.execute(
+            "DELETE FROM queries WHERE query NOT IN
+             (SELECT query FROM queries ORDER BY last_used DESC LIMIT ?1)",
+            params![MAX_QUERIES as i64],
+        )?;
+        Ok(())
+    }
+
+    /// The query history, newest first.
+    pub fn queries(&self) -> rusqlite::Result<Vec<String>> {
+        let mut stmt = self
+            .conn
+            .prepare("SELECT query FROM queries ORDER BY last_used DESC, query")?;
+        let rows = stmt.query_map([], |r| r.get::<_, String>(0))?;
+        rows.collect()
+    }
+
+    pub fn clear_queries(&self) -> rusqlite::Result<()> {
+        self.conn.execute("DELETE FROM queries", [])?;
+        Ok(())
+    }
+
     pub fn all(&self) -> rusqlite::Result<HashMap<String, Usage>> {
         let mut stmt = self
             .conn
@@ -147,6 +257,40 @@ mod tests {
         assert_eq!(s.all().unwrap().len(), 1);
         s.clear().unwrap();
         assert!(s.all().unwrap().is_empty());
+    }
+
+    #[test]
+    fn favorites_keep_their_order() {
+        let s = Storage::open_in_memory().unwrap();
+        s.add_favorite("a").unwrap();
+        s.add_favorite("b").unwrap();
+        s.add_favorite("c").unwrap();
+        s.add_favorite("a").unwrap();
+        assert_eq!(s.favorites().unwrap(), ["a", "b", "c"]);
+        s.move_favorite("c", -1).unwrap();
+        assert_eq!(s.favorites().unwrap(), ["a", "c", "b"]);
+        s.move_favorite("a", -1).unwrap();
+        assert_eq!(s.favorites().unwrap(), ["a", "c", "b"]);
+        s.remove_favorite("c").unwrap();
+        assert_eq!(s.favorites().unwrap(), ["a", "b"]);
+        assert!(s.user_data().unwrap().is_favorite("b"));
+    }
+
+    #[test]
+    fn query_history_is_newest_first_and_bounded() {
+        let s = Storage::open_in_memory().unwrap();
+        s.record_query("fire", 1).unwrap();
+        s.record_query("term", 2).unwrap();
+        s.record_query("fire", 3).unwrap();
+        s.record_query("   ", 4).unwrap();
+        s.record_query(&"x".repeat(MAX_QUERY_LEN + 1), 5).unwrap();
+        assert_eq!(s.queries().unwrap(), ["fire", "term"]);
+        for i in 0..(MAX_QUERIES + 10) {
+            s.record_query(&format!("q{i}"), 10 + i as i64).unwrap();
+        }
+        assert_eq!(s.queries().unwrap().len(), MAX_QUERIES);
+        s.clear_queries().unwrap();
+        assert_eq!(s.queries().unwrap(), Vec::<String>::new());
     }
 
     #[test]

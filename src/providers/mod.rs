@@ -10,7 +10,6 @@ pub mod commands;
 pub mod files;
 pub mod quicklinks;
 
-use std::collections::HashMap;
 use std::path::Path;
 
 use gtk4::gio;
@@ -19,7 +18,7 @@ use crate::config::Config;
 use crate::paths;
 use crate::search::rank::{self, Query};
 use crate::search::{self, Action, ActionKind, Category, Icon, Item};
-use crate::storage::Usage;
+use crate::storage::UserData;
 
 #[derive(Default)]
 pub struct Catalog {
@@ -32,7 +31,9 @@ impl Catalog {
     pub fn load(config: &Config) -> Self {
         Self {
             apps: if config.providers.applications {
-                apps::discover()
+                let mut apps = apps::discover();
+                apps::apply_aliases(&mut apps, &config.aliases);
+                apps
             } else {
                 Vec::new()
             },
@@ -70,12 +71,7 @@ impl Catalog {
     }
 
     /// The results for a query, without files.
-    pub fn search(
-        &self,
-        query: &str,
-        config: &Config,
-        history: &HashMap<String, Usage>,
-    ) -> Vec<Item> {
+    pub fn search(&self, query: &str, config: &Config, user: &UserData) -> Vec<Item> {
         let mut results = Vec::new();
         if config.providers.calculator
             && let Some(mut item) = calculator_item(query)
@@ -87,7 +83,7 @@ impl Catalog {
         let mut q = Query::new(query);
         let now = crate::storage::now();
         let history_for_rank = if config.search.use_history {
-            Some(history)
+            Some(&user.usage)
         } else {
             None
         };
@@ -106,30 +102,43 @@ impl Catalog {
         results.extend(scored.into_iter().map(|(_, item)| {
             let mut item = item.clone();
             item.section = "Results";
-            search::add_forget_action(&mut item, history);
+            search::add_user_actions(&mut item, user);
             item
         }));
         results
     }
 
-    /// The results for an empty query: recent items, then quicklinks,
-    /// then commands. Items are not repeated.
-    pub fn empty_view(&self, config: &Config, history: &HashMap<String, Usage>) -> Vec<Item> {
+    /// The results for an empty query: favorites, recent items, then
+    /// quicklinks and commands. Items are not repeated.
+    pub fn empty_view(&self, config: &Config, user: &UserData) -> Vec<Item> {
         let mut results: Vec<Item> = Vec::new();
         let mut seen = std::collections::HashSet::new();
+        for id in &user.favorites {
+            if let Some(mut item) = self.find(id) {
+                item.section = "Favorites";
+                search::add_user_actions(&mut item, user);
+                seen.insert(item.id.clone());
+                results.push(item);
+            }
+        }
         if config.search.use_history {
-            for id in rank::recent_order(history) {
-                if results.len() >= config.search.recent_items {
+            let mut recent = 0;
+            for id in rank::recent_order(&user.usage) {
+                if recent >= config.search.recent_items {
                     break;
+                }
+                if seen.contains(&id) {
+                    continue;
                 }
                 if let Some(mut item) = self.find(&id) {
                     if !config.providers.files && item.id.starts_with("file:") {
                         continue;
                     }
-                    search::add_forget_action(&mut item, history);
                     item.section = "Recent";
+                    search::add_user_actions(&mut item, user);
                     seen.insert(item.id.clone());
                     results.push(item);
+                    recent += 1;
                 }
             }
         }
@@ -182,6 +191,7 @@ pub fn calculator_item(query: &str) -> Option<Item> {
         actions,
         track_usage: false,
         confirm: None,
+        sensitive: false,
         section: "",
     })
 }
@@ -217,6 +227,7 @@ pub fn file_item(path: &Path, is_dir: bool) -> Item {
         ],
         track_usage: true,
         confirm: None,
+        sensitive: false,
         section: "",
     }
 }

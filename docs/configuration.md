@@ -46,7 +46,13 @@ files = true
 use_history = true   # Recent and frequent items move up in the results.
 recent_items = 8     # Number of recent items when the search field is empty.
 file_min_chars = 2   # File results show only after this number of letters.
+query_history = true # Keep queries for Ctrl + Up and Ctrl + Down.
 ```
+
+tmploc keeps a query in the history when you do an action from its
+results. It keeps a maximum of 100 queries. It does not keep a query
+that is longer than 100 characters. It does not keep a query that found
+private text, for example a clipboard entry.
 
 The history does not move an item above a better match. For example, an
 exact match always comes before a partial match.
@@ -101,7 +107,22 @@ immediately, run the command "Rebuild File Index".
 
 tmploc does not follow symbolic links to directories.
 
-## 6. Quicklinks
+## 6. Aliases
+
+An alias is a different name for an application. Type the alias to find
+the application.
+
+```toml
+[aliases]
+firefox = ["ff", "web"]
+"org.gnome.Nautilus" = ["fm"]
+```
+
+The key is the name of the application or its desktop id. Upper case
+and lower case are the same. If no application has the key, tmploc
+writes a warning in the log.
+
+## 7. Quicklinks
 
 A quicklink opens a web address or a local path.
 

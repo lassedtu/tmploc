@@ -4,7 +4,7 @@
 //! `NoDisplay`, `OnlyShowIn` and `NotShowIn`, and launches entries with
 //! the correct field-code handling. No shell command strings are built.
 
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 
 use gtk4::gio;
 use gtk4::gio::prelude::*;
@@ -13,6 +13,40 @@ use crate::search::{Action, ActionKind, Category, Icon, Item};
 
 pub fn id_for(app_id: &str) -> String {
     format!("app:{app_id}")
+}
+
+/// Adds the configured aliases to the application items. A key matches
+/// the application name or the desktop id, with or without `.desktop`,
+/// without regard to case.
+pub fn apply_aliases(items: &mut [Item], aliases: &BTreeMap<String, Vec<String>>) {
+    if aliases.is_empty() {
+        return;
+    }
+    let mut used = HashSet::new();
+    for item in items.iter_mut() {
+        let desktop_id = item.id.trim_start_matches("app:");
+        let stem = desktop_id.trim_end_matches(".desktop");
+        for (key, names) in aliases {
+            let key_l = key.to_lowercase();
+            let matches = key_l == item.title.to_lowercase()
+                || key_l == desktop_id.to_lowercase()
+                || key_l == stem.to_lowercase()
+                || stem.to_lowercase().rsplit('.').next() == Some(key_l.as_str());
+            if matches {
+                used.insert(key.as_str());
+                for name in names {
+                    if !item.keywords.contains(name) {
+                        item.keywords.insert(0, name.clone());
+                    }
+                }
+            }
+        }
+    }
+    for key in aliases.keys() {
+        if !used.contains(key.as_str()) {
+            tracing::warn!("aliases: no application matches '{key}'");
+        }
+    }
 }
 
 pub fn discover() -> Vec<Item> {
@@ -82,6 +116,47 @@ fn to_item(desktop: &gio_unix::DesktopAppInfo, app_id: &str, name: String) -> It
         actions: vec![Action::new("Open", ActionKind::LaunchApp(desktop.clone()))],
         track_usage: true,
         confirm: None,
+        sensitive: false,
         section: "",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::search::{Category, Icon};
+
+    fn app(id: &str, title: &str) -> Item {
+        Item {
+            id: id_for(id),
+            title: title.into(),
+            subtitle: String::new(),
+            icon: Icon::Named("x"),
+            category: Category::Application,
+            keywords: Vec::new(),
+            actions: Vec::new(),
+            track_usage: true,
+            confirm: None,
+            sensitive: false,
+            section: "",
+        }
+    }
+
+    #[test]
+    fn aliases_match_name_or_desktop_id() {
+        let mut items = vec![
+            app("org.mozilla.firefox.desktop", "Firefox"),
+            app("org.gnome.Nautilus.desktop", "Files"),
+            app("foot.desktop", "Foot"),
+        ];
+        let mut aliases = BTreeMap::new();
+        aliases.insert("FIREFOX".to_owned(), vec!["ff".to_owned()]);
+        aliases.insert("org.gnome.Nautilus".to_owned(), vec!["fm".to_owned()]);
+        aliases.insert("foot.desktop".to_owned(), vec!["t".to_owned()]);
+        aliases.insert("nothing".to_owned(), vec!["x".to_owned()]);
+        apply_aliases(&mut items, &aliases);
+        assert_eq!(items[0].keywords, ["ff"]);
+        assert_eq!(items[1].keywords, ["fm"]);
+        assert_eq!(items[2].keywords, ["t"]);
     }
 }

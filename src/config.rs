@@ -19,6 +19,9 @@ pub struct Config {
     pub theme: ThemeConfig,
     pub files: FilesConfig,
     pub quicklinks: Vec<Quicklink>,
+    /// More names for applications. The key is the application name or
+    /// its desktop id, for example `firefox` or `org.gnome.Nautilus`.
+    pub aliases: BTreeMap<String, Vec<String>>,
 }
 
 impl Default for Config {
@@ -30,6 +33,7 @@ impl Default for Config {
             theme: ThemeConfig::default(),
             files: FilesConfig::default(),
             quicklinks: default_quicklinks(),
+            aliases: BTreeMap::new(),
         }
     }
 }
@@ -91,6 +95,8 @@ pub struct SearchConfig {
     pub recent_items: usize,
     /// Minimum query length before file results show.
     pub file_min_chars: usize,
+    /// Keep past queries for Ctrl+Up and Ctrl+Down.
+    pub query_history: bool,
 }
 
 impl Default for SearchConfig {
@@ -99,6 +105,7 @@ impl Default for SearchConfig {
             use_history: true,
             recent_items: 8,
             file_min_chars: 2,
+            query_history: true,
         }
     }
 }
@@ -294,6 +301,7 @@ pub const TEMPLATE: &str = r##"# tmploc configuration.
 # use_history = true
 # recent_items = 8
 # file_min_chars = 2
+# query_history = true   # Ctrl+Up and Ctrl+Down step through past queries.
 
 # [theme]
 # mode = "auto"          # "auto", "dark" or "light"
@@ -306,6 +314,9 @@ pub const TEMPLATE: &str = r##"# tmploc configuration.
 # exclude = ["node_modules", "target", ".git", ".cache"]
 # include_hidden = false
 # max_depth = 8
+
+# [aliases]
+# firefox = ["ff", "web"]   # Application name or desktop id.
 
 # [[quicklinks]]
 # title = "GitHub"
@@ -350,6 +361,12 @@ mod tests {
         .unwrap();
         assert_eq!(config.quicklinks.len(), 1);
         assert_eq!(config.quicklinks[0].aliases, vec!["gh"]);
+    }
+
+    #[test]
+    fn aliases_are_parsed() {
+        let config = parse("[aliases]\nfirefox = [\"ff\", \"web\"]\n").unwrap();
+        assert_eq!(config.aliases["firefox"], vec!["ff", "web"]);
     }
 
     #[test]

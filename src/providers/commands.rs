@@ -43,7 +43,7 @@ const COMMANDS: &[Spec] = &[
     Spec {
         id: "clear-history",
         title: "Clear Usage History",
-        subtitle: "Forget all recent and frequent items",
+        subtitle: "Forget recent items and past queries",
         keywords: &["recent", "frequent", "forget", "privacy"],
         icon: "edit-clear-all",
         builtin: Builtin::ClearHistory,
@@ -73,6 +73,7 @@ pub fn items() -> Vec<Item> {
             actions: vec![Action::new("Run", ActionKind::Builtin(spec.builtin))],
             track_usage: spec.confirm.is_none() && spec.builtin != Builtin::Quit,
             confirm: spec.confirm.map(String::from),
+            sensitive: false,
             section: "",
         })
         .collect()

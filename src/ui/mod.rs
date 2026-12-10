@@ -7,7 +7,6 @@
 mod style;
 
 use std::cell::{Cell, RefCell};
-use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -20,7 +19,7 @@ use crate::config::{self, Config};
 use crate::ipc::{Reply, Request};
 use crate::providers::{self, Catalog, files};
 use crate::search::{ActionKind, Builtin, Category, Icon, Item};
-use crate::storage::{self, Storage, Usage};
+use crate::storage::{self, Storage, Usage, UserData};
 use crate::{actions, hyprland, paths, theme};
 
 pub const APP_ID: &str = "dev.tmploc.Tmploc";
@@ -51,7 +50,11 @@ struct State {
     config_error: Option<String>,
     catalog: Catalog,
     storage: Option<Storage>,
-    history: HashMap<String, Usage>,
+    user: UserData,
+    /// Past queries, newest first.
+    queries: Vec<String>,
+    /// The position in `queries` while the user steps through them.
+    query_pos: Option<usize>,
     theme_source: theme::Source,
     file_index: Arc<files::Index>,
     index_built: Option<Instant>,
@@ -93,9 +96,13 @@ impl Launcher {
                 None
             }
         };
-        let history = storage
+        let user = storage
             .as_ref()
-            .and_then(|s| s.all().ok())
+            .and_then(|s| s.user_data().ok())
+            .unwrap_or_default();
+        let queries = storage
+            .as_ref()
+            .and_then(|s| s.queries().ok())
             .unwrap_or_default();
         let catalog = Catalog::load(&loaded.config);
 
@@ -110,7 +117,9 @@ impl Launcher {
                 config_error: loaded.error,
                 catalog,
                 storage,
-                history,
+                user,
+                queries,
+                query_pos: None,
                 theme_source: theme::Source::Fallback {
                     reason: "not loaded".into(),
                 },
@@ -271,7 +280,12 @@ impl Launcher {
             format!(
                 "history:      {}",
                 if st.storage.is_some() {
-                    format!("{} items", st.history.len())
+                    format!(
+                        "{} items, {} favorites, {} past queries",
+                        st.user.usage.len(),
+                        st.user.favorites.len(),
+                        st.queries.len()
+                    )
                 } else {
                     "not available".to_owned()
                 }
@@ -379,7 +393,9 @@ impl Launcher {
                 let apps = {
                     let st = this.state.borrow();
                     if st.config.providers.applications {
-                        providers::apps::discover()
+                        let mut apps = providers::apps::discover();
+                        providers::apps::apply_aliases(&mut apps, &st.config.aliases);
+                        apps
                     } else {
                         Vec::new()
                     }
@@ -450,7 +466,7 @@ impl Launcher {
                 return;
             }
             let max = st.config.launcher.max_results;
-            let history = st.history.clone();
+            let user = st.user.clone();
             let known: std::collections::HashSet<String> =
                 st.results.iter().map(|i| i.id.clone()).collect();
             for hit in hits {
@@ -462,7 +478,7 @@ impl Launcher {
                 if known.contains(&item.id) {
                     continue;
                 }
-                crate::search::add_forget_action(&mut item, &history);
+                crate::search::add_user_actions(&mut item, &user);
                 st.results.push(item);
             }
         }
@@ -485,9 +501,9 @@ impl Launcher {
             st.generation += 1;
             st.armed = None;
             let mut results = if query.trim().is_empty() {
-                st.catalog.empty_view(&st.config, &st.history)
+                st.catalog.empty_view(&st.config, &st.user)
             } else {
-                st.catalog.search(&query, &st.config, &st.history)
+                st.catalog.search(&query, &st.config, &st.user)
             };
             results.truncate(st.config.launcher.max_results);
             st.results = results;
@@ -634,17 +650,47 @@ impl Launcher {
                 self.forget(id);
                 Ok(AfterAction::Refresh)
             }
+            ActionKind::AddFavorite(id) => self
+                .with_storage(|s| s.add_favorite(id))
+                .map(|()| AfterAction::Refresh),
+            ActionKind::RemoveFavorite(id) => self
+                .with_storage(|s| s.remove_favorite(id))
+                .map(|()| AfterAction::Refresh),
+            ActionKind::MoveFavorite(id, delta) => {
+                let selected = self.selected_index().unwrap_or(0) as i64;
+                self.with_storage(|s| s.move_favorite(id, *delta))
+                    .map(|()| AfterAction::Select((selected + delta).max(0) as usize))
+            }
         };
+        let bookkeeping = matches!(
+            action.kind,
+            ActionKind::Forget(_)
+                | ActionKind::AddFavorite(_)
+                | ActionKind::RemoveFavorite(_)
+                | ActionKind::MoveFavorite(..)
+        );
         match result {
             Ok(after) => {
-                if item.track_usage && !matches!(action.kind, ActionKind::Forget(_)) {
-                    self.record_use(&item.id);
+                if !bookkeeping {
+                    if item.track_usage {
+                        self.record_use(&item.id);
+                    }
+                    self.record_query(item);
                 }
                 match after {
                     AfterAction::Hide => self.hide(),
                     AfterAction::Refresh => {
+                        let selected = self.selected_index().unwrap_or(0);
+                        self.reload_user_data();
                         self.close_actions();
                         self.refresh_results();
+                        self.select(selected.min(self.result_count().saturating_sub(1)));
+                    }
+                    AfterAction::Select(index) => {
+                        self.reload_user_data();
+                        self.close_actions();
+                        self.refresh_results();
+                        self.select(index.min(self.result_count().saturating_sub(1)));
                     }
                     AfterAction::Stay => self.close_actions(),
                 }
@@ -694,9 +740,12 @@ impl Launcher {
                     if let Some(storage) = &st.storage {
                         storage
                             .clear()
+                            .and_then(|()| storage.clear_queries())
                             .map_err(|e| format!("Could not clear the history: {e}"))?;
                     }
-                    st.history.clear();
+                    st.user.usage.clear();
+                    st.queries.clear();
+                    st.query_pos = None;
                 }
                 self.set_query("");
                 self.refresh_results();
@@ -719,7 +768,7 @@ impl Launcher {
         {
             tracing::warn!("could not save usage: {e}");
         }
-        let entry = st.history.entry(id.to_owned()).or_insert(Usage {
+        let entry = st.user.usage.entry(id.to_owned()).or_insert(Usage {
             count: 0,
             last_used: now,
         });
@@ -734,7 +783,71 @@ impl Launcher {
         {
             tracing::warn!("could not update the history: {e}");
         }
-        st.history.remove(id);
+        st.user.usage.remove(id);
+    }
+
+    fn with_storage(&self, f: impl FnOnce(&Storage) -> rusqlite::Result<()>) -> Result<(), String> {
+        let st = self.state.borrow();
+        let storage = st
+            .storage
+            .as_ref()
+            .ok_or_else(|| "The database is not available".to_owned())?;
+        f(storage).map_err(|e| format!("Could not save: {e}"))
+    }
+
+    fn reload_user_data(&self) {
+        let mut st = self.state.borrow_mut();
+        if let Some(user) = st.storage.as_ref().and_then(|s| s.user_data().ok()) {
+            st.user = user;
+        }
+    }
+
+    fn result_count(&self) -> usize {
+        self.state.borrow().results.len()
+    }
+
+    /// Saves the current query in the query history. Queries that led to
+    /// a sensitive item (for example a clipboard entry) are not saved.
+    fn record_query(&self, item: &Item) {
+        let query = self.w.entry.text().trim().to_owned();
+        let mut st = self.state.borrow_mut();
+        if query.is_empty() || !st.config.search.query_history || item.sensitive {
+            return;
+        }
+        if let Some(storage) = &st.storage
+            && let Err(e) = storage.record_query(&query, storage::now())
+        {
+            tracing::warn!("could not save the query: {e}");
+        }
+        st.queries.retain(|q| *q != query);
+        st.queries.insert(0, query);
+        st.queries.truncate(storage::MAX_QUERIES);
+    }
+
+    /// Steps through the query history: `-1` is older, `1` is newer.
+    fn step_query_history(self: &Rc<Self>, delta: i32) {
+        let next = {
+            let st = self.state.borrow();
+            if st.queries.is_empty() {
+                return;
+            }
+            match (st.query_pos, delta) {
+                (None, d) if d < 0 => Some(0),
+                (Some(p), d) if d < 0 => Some((p + 1).min(st.queries.len() - 1)),
+                (None | Some(0), _) => None,
+                (Some(p), _) => Some(p - 1),
+            }
+        };
+        let text = {
+            let mut st = self.state.borrow_mut();
+            st.query_pos = next;
+            next.map_or_else(String::new, |p| st.queries[p].clone())
+        };
+        self.suppress_change.set(true);
+        self.w.entry.set_text(&text);
+        self.w.entry.set_position(-1);
+        self.suppress_change.set(false);
+        self.refresh_results();
     }
 
     // ---- action panel ---------------------------------------------------
@@ -830,7 +943,11 @@ impl Launcher {
             if this.suppress_change.get() {
                 return;
             }
-            this.state.borrow_mut().message = None;
+            {
+                let mut st = this.state.borrow_mut();
+                st.message = None;
+                st.query_pos = None;
+            }
             this.close_actions();
             this.refresh_results();
         });
@@ -864,6 +981,25 @@ impl Launcher {
     fn on_key(self: &Rc<Self>, key: gdk::Key, modifiers: gdk::ModifierType) -> glib::Propagation {
         use gdk::Key;
         let ctrl = modifiers.contains(gdk::ModifierType::CONTROL_MASK);
+        let shift = modifiers.contains(gdk::ModifierType::SHIFT_MASK);
+        if ctrl && shift {
+            let shortcut = match key {
+                Key::f | Key::F => Some("Ctrl+Shift+F"),
+                Key::Up => Some("Ctrl+Shift+Up"),
+                Key::Down => Some("Ctrl+Shift+Down"),
+                _ => None,
+            };
+            if let Some(shortcut) = shortcut {
+                self.close_actions();
+                self.run_shortcut(shortcut);
+                return glib::Propagation::Stop;
+            }
+        }
+        if ctrl && matches!(key, Key::Up | Key::Down) {
+            self.close_actions();
+            self.step_query_history(if key == Key::Up { -1 } else { 1 });
+            return glib::Propagation::Stop;
+        }
         let panel = self.actions_open();
         let handled = match key {
             Key::Escape => {
@@ -988,7 +1124,10 @@ impl Launcher {
 
 enum AfterAction {
     Hide,
+    /// Read the user data again and keep the selection.
     Refresh,
+    /// Read the user data again and select this row.
+    Select(usize),
     Stay,
 }
 

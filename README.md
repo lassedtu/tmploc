@@ -35,13 +35,15 @@ These features are available:
 - Actions for each result. Each result has one primary action and can
   have more actions.
 - A list of recent and frequent items.
+- Favorites. A favorite stays at the top when the search field is empty.
+- A query history. Ctrl + Up shows the queries that you used before.
+- Aliases. An alias is a different name for an application.
 - Colors from the current Omarchy theme. When you change the theme,
   tmploc changes its colors immediately.
 - A background process (daemon) that keeps tmploc ready to open.
 
-Later versions will add more features. Examples are favorites,
-clipboard history, snippets, window management, system commands and an
-updater.
+Later versions will add more features. Examples are clipboard history,
+snippets, window management, system commands and an updater.
 
 ## 4. Requirements
 
@@ -114,8 +116,8 @@ Then the launcher opens immediately each time.
 You can do all of these steps with the keyboard. You do not have to use
 a mouse.
 
-When the search field is empty, tmploc shows your recent items, your
-quicklinks and the tmploc commands.
+When the search field is empty, tmploc shows your favorites, your recent
+items, your quicklinks and the tmploc commands.
 
 ### 6.2. Keys
 
@@ -127,6 +129,9 @@ quicklinks and the tmploc commands.
 | Enter                  | Does the primary action.                      |
 | Ctrl + K, Tab          | Opens or closes the action panel.             |
 | Ctrl + C               | Copies the path or the link of the result.    |
+| Ctrl + Shift + F       | Adds the result to the favorites, or removes it. |
+| Ctrl + Shift + Up, Down | Moves a favorite up or down.                 |
+| Ctrl + Up, Ctrl + Down | Shows a previous or a next query.             |
 | Escape                 | Closes the action panel or the launcher.      |
 
 ### 6.3. Search
@@ -185,10 +190,11 @@ tmploc uses these locations:
 | Location                        | Content                         |
 | ------------------------------- | ------------------------------- |
 | `~/.config/tmploc/`             | Settings.                       |
-| `~/.local/share/tmploc/`        | Usage history (SQLite).         |
+| `~/.local/share/tmploc/`        | Usage history, favorites and query history (SQLite). |
 | `~/.local/state/tmploc/`        | Log file of the daemon.         |
 
-To remove the usage history, run the command "Clear Usage History".
+To remove the usage history and the query history, run the command
+"Clear Usage History". This command does not remove your favorites.
 
 ## 9. Problems
 

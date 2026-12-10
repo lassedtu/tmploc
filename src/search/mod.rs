@@ -5,12 +5,11 @@
 
 pub mod rank;
 
-use std::collections::HashMap;
 use std::path::PathBuf;
 
 use gtk4::gio;
 
-use crate::storage::Usage;
+use crate::storage::UserData;
 
 /// How an item draws its icon.
 #[derive(Clone, Debug)]
@@ -63,6 +62,10 @@ pub enum ActionKind {
     Builtin(Builtin),
     /// Removes the item from the usage history.
     Forget(String),
+    AddFavorite(String),
+    RemoveFavorite(String),
+    /// Moves a favorite up (-1) or down (1).
+    MoveFavorite(String, i64),
 }
 
 #[derive(Clone, Debug)]
@@ -104,6 +107,9 @@ pub struct Item {
     pub track_usage: bool,
     /// Ask for a second Enter before the primary action runs.
     pub confirm: Option<String>,
+    /// The item holds private text (for example a clipboard entry). The
+    /// query that found it is not saved in the query history.
+    pub sensitive: bool,
     /// The section heading in the list, set by the view that shows the
     /// item (for example "Recent" or "Files").
     pub section: &'static str,
@@ -115,12 +121,38 @@ impl Item {
     }
 }
 
-/// Adds the "Remove from Recent" action to items that are in the history.
-pub fn add_forget_action(item: &mut Item, history: &HashMap<String, Usage>) {
-    if item.track_usage && history.contains_key(&item.id) {
-        item.actions.push(Action::new(
-            "Remove from Recent",
-            ActionKind::Forget(item.id.clone()),
-        ));
+/// Adds the favorite and history actions to items that can have them.
+pub fn add_user_actions(item: &mut Item, user: &UserData) {
+    if !item.track_usage {
+        return;
+    }
+    let id = item.id.clone();
+    if user.is_favorite(&id) {
+        item.actions.push(
+            Action::new(
+                "Remove from Favorites",
+                ActionKind::RemoveFavorite(id.clone()),
+            )
+            .with_shortcut("Ctrl+Shift+F"),
+        );
+        if item.section == "Favorites" {
+            item.actions.push(
+                Action::new("Move Up", ActionKind::MoveFavorite(id.clone(), -1))
+                    .with_shortcut("Ctrl+Shift+Up"),
+            );
+            item.actions.push(
+                Action::new("Move Down", ActionKind::MoveFavorite(id.clone(), 1))
+                    .with_shortcut("Ctrl+Shift+Down"),
+            );
+        }
+    } else {
+        item.actions.push(
+            Action::new("Add to Favorites", ActionKind::AddFavorite(id.clone()))
+                .with_shortcut("Ctrl+Shift+F"),
+        );
+    }
+    if user.usage.contains_key(&id) {
+        item.actions
+            .push(Action::new("Remove from Recent", ActionKind::Forget(id)));
     }
 }
