@@ -113,6 +113,9 @@ pub enum Builtin {
     RebuildFileIndex,
     ClearHistory,
     ClearClipboard,
+    CheckUpdate,
+    InstallUpdate,
+    SkipUpdate,
     Quit,
 }
 

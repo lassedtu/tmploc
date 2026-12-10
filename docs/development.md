@@ -97,3 +97,59 @@ Technical English. Use these rules:
 
 Write the first line of a commit message as an instruction. For example:
 "Add the theme parser".
+
+## 7. Releases
+
+A release has these files:
+
+- `tmploc-VERSION-ARCH-linux`: the binary for one architecture, for
+  example `tmploc-0.2.0-aarch64-linux`.
+- `latest.json`: the version, the URL of the release notes and, for each
+  binary, its URL and its SHA-256 checksum.
+- `latest.json.minisig`: the minisign signature of `latest.json`.
+
+The updater downloads `latest.json` and its signature, and examines the
+signature with the public key in `src/config.rs`. Then it downloads the
+binary and examines its checksum. If one of these checks fails, tmploc
+does not install the binary.
+
+```json
+{
+  "version": "0.2.0",
+  "notes": "https://github.com/lassedtu/tmploc/releases/tag/v0.2.0",
+  "assets": {
+    "aarch64-linux": {
+      "url": "https://github.com/lassedtu/tmploc/releases/download/v0.2.0/tmploc-0.2.0-aarch64-linux",
+      "sha256": "…"
+    }
+  }
+}
+```
+
+To make a release:
+
+1. Set the new version in `Cargo.toml`, run `cargo build`, and commit.
+2. If you have binaries for other architectures, put them in `dist/`.
+3. Run `scripts/release.sh VERSION`.
+
+The script runs the tests, builds the binary, writes and signs
+`latest.json`, adds a tag and publishes the GitHub release.
+
+The signing key is `~/.local/share/tmploc-release/minisign.key`. It is
+not in the repository.
+
+> **CAUTION:** Keep the signing key safe. If you lose it, the installed
+> copies of tmploc cannot verify new releases. If somebody else gets it,
+> they can sign a release that tmploc installs.
+
+### 7.1. The install steps
+
+- **Standalone binary** (for example `~/.local/bin/tmploc`): tmploc
+  downloads the new binary into the same folder and runs
+  `--version` on it. Then it renames the old binary to
+  `tmploc.previous` and puts the new binary in its place. The old
+  binary then starts the new daemon. If the new daemon does not start,
+  the old binary puts itself back.
+- **pacman package:** tmploc does not change files that pacman owns.
+  It opens a terminal with `paru -Syu tmploc`, `yay -Syu tmploc` or
+  `sudo pacman -Syu tmploc`.

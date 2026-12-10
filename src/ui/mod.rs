@@ -82,6 +82,9 @@ struct State {
     clips: Vec<storage::Clip>,
     /// The process list, read when the processes view opens.
     processes: Vec<providers::processes::Process>,
+    /// The result of the last update check.
+    update: crate::update::Saved,
+    update_checking: bool,
     watcher: Option<crate::clipboard::Watcher>,
 }
 
@@ -148,6 +151,8 @@ impl Launcher {
                 view: View::Main,
                 clips: Vec::new(),
                 processes: Vec::new(),
+                update: crate::update::Saved::load(),
+                update_checking: false,
                 watcher: None,
             }),
             layer_shell,
@@ -165,6 +170,7 @@ impl Launcher {
             }
         });
         launcher.connect_signals();
+        launcher.schedule_update_checks();
         launcher.watch_files();
         launcher.rebuild_file_index();
         launcher
@@ -306,6 +312,211 @@ impl Launcher {
         st.clips = clips.unwrap_or_default();
     }
 
+    // ---- updates --------------------------------------------------------
+
+    /// Background checks: the first one a short time after the start,
+    /// then each hour if the interval has passed. A check never blocks
+    /// the launcher; network errors go only to the log.
+    fn schedule_update_checks(self: &Rc<Self>) {
+        let weak = Rc::downgrade(self);
+        let tick = move || {
+            let Some(this) = weak.upgrade() else {
+                return glib::ControlFlow::Break;
+            };
+            let due = {
+                let st = this.state.borrow();
+                st.config.updates.check
+                    && !st.update_checking
+                    && st
+                        .update
+                        .is_due(st.config.updates.interval_hours, storage::now())
+            };
+            if due {
+                this.check_for_update(false);
+            }
+            glib::ControlFlow::Continue
+        };
+        let first = tick.clone();
+        glib::timeout_add_seconds_local_once(20, move || {
+            first();
+        });
+        glib::timeout_add_seconds_local(3600, tick);
+    }
+
+    fn check_for_update(self: &Rc<Self>, manual: bool) {
+        let source = {
+            let mut st = self.state.borrow_mut();
+            let Some(source) = crate::update::Source::from_config(&st.config.updates) else {
+                drop(st);
+                if manual {
+                    self.set_message(
+                        "No release source is set. See [updates] in the settings",
+                        true,
+                    );
+                }
+                return;
+            };
+            st.update_checking = true;
+            source
+        };
+        if manual {
+            self.set_message("Looking for a new release…", false);
+        }
+        let this = Rc::clone(self);
+        glib::spawn_future_local(async move {
+            let result = gio::spawn_blocking(move || crate::update::check(&source)).await;
+            let result = result.unwrap_or_else(|_| Err("The update check stopped".into()));
+            let pending = {
+                let mut st = this.state.borrow_mut();
+                st.update_checking = false;
+                if let Ok(check) = &result {
+                    st.update.record(check, storage::now());
+                    st.update.save();
+                }
+                st.update.pending().map(|r| r.version.clone())
+            };
+            match result {
+                Err(e) => {
+                    tracing::warn!("update check: {e}");
+                    if manual {
+                        this.set_message(e, true);
+                    }
+                }
+                Ok(_) => {
+                    tracing::info!("update check: {pending:?} available");
+                    if manual {
+                        match pending {
+                            Some(v) => this.set_message(format!("tmploc {v} is available"), false),
+                            None => this.set_message(
+                                format!(
+                                    "tmploc {} is the newest version",
+                                    env!("CARGO_PKG_VERSION")
+                                ),
+                                false,
+                            ),
+                        }
+                    }
+                    let main_empty = {
+                        let st = this.state.borrow();
+                        st.view == View::Main
+                    } && this.w.entry.text().trim().is_empty();
+                    if main_empty && this.w.window.is_visible() {
+                        this.refresh_results();
+                    }
+                }
+            }
+        });
+    }
+
+    /// The update item at the top of the empty main view.
+    fn update_item(&self) -> Option<Item> {
+        use crate::search::Action;
+        let st = self.state.borrow();
+        let release = st.update.pending()?;
+        let mut actions = vec![
+            Action::new(
+                "Install Update",
+                ActionKind::Builtin(Builtin::InstallUpdate),
+            )
+            .with_confirm(format!(
+                "Push Enter again to install tmploc {}. tmploc restarts after the update",
+                release.version
+            )),
+        ];
+        if !release.notes.is_empty() {
+            actions.push(Action::new(
+                "Open Release Notes",
+                ActionKind::OpenUri(release.notes.clone()),
+            ));
+        }
+        actions.push(Action::new(
+            "Skip This Version",
+            ActionKind::Builtin(Builtin::SkipUpdate),
+        ));
+        Some(Item {
+            id: "update:available".into(),
+            title: format!("Update tmploc to {}", release.version),
+            subtitle: format!("You have {}", env!("CARGO_PKG_VERSION")),
+            icon: crate::search::Icon::Named("system-software-update"),
+            category: crate::search::Category::Command,
+            keywords: Vec::new(),
+            actions,
+            track_usage: false,
+            confirm: None,
+            sensitive: false,
+            section: "Update",
+        })
+    }
+
+    fn install_update(self: &Rc<Self>) -> Result<AfterAction, String> {
+        use crate::update::{self, Method};
+        let (release, source) = {
+            let st = self.state.borrow();
+            let release = st
+                .update
+                .pending()
+                .cloned()
+                .ok_or_else(|| "No update is available".to_owned())?;
+            let source = update::Source::from_config(&st.config.updates)
+                .ok_or_else(|| "No release source is set".to_owned())?;
+            (release, source)
+        };
+        match update::method()? {
+            Method::ReadOnly { exe } => Err(format!(
+                "tmploc cannot replace {}. Install the update in the same way as this version",
+                paths::display(&exe)
+            )),
+            Method::Package { package } => {
+                // The package manager does the update in a terminal, so you
+                // can see it and confirm it.
+                let run = providers::scripts::Run {
+                    title: "Update tmploc".into(),
+                    argv: update::package_command(&package),
+                    cwd: paths::expand_tilde("~"),
+                    terminal: true,
+                    output: crate::config::ScriptOutput::None,
+                };
+                actions::run_script(&run)?;
+                Ok(AfterAction::Hide)
+            }
+            Method::Standalone { exe } => {
+                self.set_message(format!("Downloading tmploc {}…", release.version), false);
+                let this = Rc::clone(self);
+                glib::spawn_future_local(async move {
+                    let target = exe.clone();
+                    let result =
+                        gio::spawn_blocking(move || update::install(&source, &release, &target))
+                            .await
+                            .unwrap_or_else(|_| Err("The install stopped".into()));
+                    if let Err(e) = result {
+                        tracing::error!("update: {e}");
+                        this.set_message(e, true);
+                        return;
+                    }
+                    // The old binary (kept next to the new one) starts the
+                    // new daemon after this one stops. If the new one does
+                    // not start, it puts itself back. It is the old binary,
+                    // so that a broken release cannot stop the rollback.
+                    let spawned = std::process::Command::new(update::previous_path(&exe))
+                        .arg("finish-update")
+                        .arg(std::process::id().to_string())
+                        .stdin(std::process::Stdio::null())
+                        .stdout(std::process::Stdio::null())
+                        .stderr(std::process::Stdio::null())
+                        .spawn();
+                    match spawned {
+                        Ok(_) => this.app.quit(),
+                        Err(e) => {
+                            let _ = update::rollback(&exe);
+                            this.set_message(format!("Could not start the new version: {e}"), true);
+                        }
+                    }
+                });
+                Ok(AfterAction::Stay)
+            }
+        }
+    }
+
     fn status(&self) -> String {
         providers::diagnostics::report(&self.diagnostics())
     }
@@ -373,6 +584,26 @@ impl Launcher {
                 ),
             )
         };
+        let updates = if crate::update::Source::from_config(&st.config.updates).is_none() {
+            Line::ok("updates", "no release source")
+        } else if let Some(release) = st.update.pending() {
+            Line::ok("updates", format!("{} is available", release.version))
+        } else if st.update.last_check == 0 {
+            Line::ok("updates", "not checked")
+        } else {
+            let hours = (storage::now() - st.update.last_check) / 3600;
+            Line::ok(
+                "updates",
+                format!(
+                    "up to date (checked {hours}h ago{})",
+                    if st.config.updates.check {
+                        ""
+                    } else {
+                        ", automatic checks off"
+                    }
+                ),
+            )
+        };
         let log_size = std::fs::metadata(paths::log_file()).map_or(0, |m| m.len());
         let mut lines = vec![
             Line::ok("version", env!("CARGO_PKG_VERSION")),
@@ -401,6 +632,7 @@ impl Launcher {
             hyprland,
             clipboard,
             history,
+            updates,
             Line::ok(
                 "log",
                 format!(
@@ -650,6 +882,7 @@ impl Launcher {
         // Read before the state is borrowed: it borrows the state too.
         let diagnostics =
             (self.state.borrow().view == View::Diagnostics).then(|| self.diagnostics());
+        let update_item = self.update_item();
         let (generation, search_files) = {
             let mut st = self.state.borrow_mut();
             st.generation += 1;
@@ -657,7 +890,9 @@ impl Launcher {
             let view = st.view;
             let mut results = match view {
                 View::Main if query.trim().is_empty() => {
-                    st.catalog.empty_view(&st.config, &st.user)
+                    let mut items: Vec<Item> = update_item.into_iter().collect();
+                    items.extend(st.catalog.empty_view(&st.config, &st.user));
+                    items
                 }
                 View::Main => st.catalog.search(&query, &st.config, &st.user),
                 View::Emoji => providers::emoji::search(&query, &st.user, EMOJI_RESULTS),
@@ -1019,6 +1254,19 @@ impl Launcher {
                 self.refresh_results();
                 self.set_message("Clipboard history cleared", false);
                 Ok(AfterAction::Stay)
+            }
+            Builtin::CheckUpdate => {
+                self.check_for_update(true);
+                Ok(AfterAction::Stay)
+            }
+            Builtin::InstallUpdate => self.install_update(),
+            Builtin::SkipUpdate => {
+                {
+                    let mut st = self.state.borrow_mut();
+                    st.update.skipped = st.update.pending().map(|r| r.version.clone());
+                    st.update.save();
+                }
+                Ok(AfterAction::Refresh)
             }
             Builtin::Quit => {
                 let app = self.app.clone();

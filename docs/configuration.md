@@ -255,3 +255,29 @@ target = "~/Documents/notes"
 - `aliases`: More names to search for. This is optional.
 
 If you add one or more quicklinks, they replace the default quicklinks.
+
+## 11. Updates
+
+tmploc looks for a new release one time each day. It does this in the
+background. If a new release is available, the empty launcher shows
+"Update tmploc to …" at the top. tmploc does not install an update
+before you tell it to.
+
+```toml
+[updates]
+check = true          # Look for a new release in the background.
+interval_hours = 24   # The minimum time between two checks.
+url = ""              # Empty: the official release source.
+public_key = ""       # Empty: the official public key.
+```
+
+To stop the background checks, set `check` to `false`. The command
+"Update tmploc" and `tmploc update` still operate.
+
+You can use a different release source, for example your own build.
+Set `url` to the URL of a `latest.json` file and `public_key` to the
+minisign public key that signs it. The key must be an Ed25519 key. For
+the file format, refer to [development.md](development.md).
+
+A check downloads two small files with HTTPS: `latest.json` and its
+signature. tmploc sends no data about you or your computer.

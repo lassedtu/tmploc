@@ -39,6 +39,7 @@ These features are available:
 - System commands: lock, suspend, log out, reboot and shut down.
 - A process manager.
 - Diagnostics: the status of tmploc and a report that you can copy.
+- An updater that examines the signature of each release.
 - Window management on Hyprland: find, focus, move, float and close
   windows, and go to a workspace.
 - Quicklinks. A quicklink is a shortcut to a web address or to a local
@@ -69,7 +70,7 @@ These features are available:
 The colors in the screenshots come from my Omarchy theme. tmploc uses
 the colors of your theme.
 
-Later versions will add more features. An example is an updater.
+Later versions will add more features.
 
 ## 4. Requirements
 
@@ -231,10 +232,27 @@ terminal:
 | `tmploc quit`    | Stops the daemon.                              |
 | `tmploc emoji`   | Opens the launcher in the emoji view.          |
 | `tmploc clipboard` | Opens the launcher in the clipboard view.    |
+| `tmploc update`  | Looks for a new release and asks to install it. |
+| `tmploc update --check` | Only looks for a new release.           |
 | `tmploc daemon`  | Runs the daemon in the terminal.               |
 
 If the daemon does not operate, `tmploc toggle` and `tmploc show` start
 it. Only one daemon operates at a time.
+
+### 6.5. Updates
+
+tmploc looks for a new release one time each day. If a new release is
+available, the empty launcher shows "Update tmploc to …". Push Enter
+two times to install it. tmploc then starts again with the new
+version. You can also run the command "Update tmploc", or run
+`tmploc update` in a terminal.
+
+If you installed tmploc with pacman, tmploc opens a terminal with the
+package manager. It does not replace files that pacman owns.
+
+tmploc examines the signature and the checksum of each release before
+it installs it. If the new version does not start, tmploc puts the old
+version back.
 
 ## 7. Configuration
 
@@ -254,13 +272,17 @@ For all settings, refer to [docs/configuration.md](docs/configuration.md).
 tmploc keeps your data on your computer. It does not send data to a
 server. It does not need an online account.
 
+The only network access is the update check. It downloads the release
+data from GitHub with HTTPS. It sends no data about you. To stop it, set
+`check = false` in the `[updates]` section of the settings.
+
 tmploc uses these locations:
 
 | Location                        | Content                         |
 | ------------------------------- | ------------------------------- |
 | `~/.config/tmploc/`             | Settings.                       |
 | `~/.local/share/tmploc/`        | Usage history, favorites, query history and clipboard history (SQLite). |
-| `~/.local/state/tmploc/`        | Log file of the daemon.         |
+| `~/.local/state/tmploc/`        | Log file of the daemon and the result of the last update check. |
 
 To remove the usage history and the query history, run the command
 "Clear Usage History". This command does not remove your favorites.

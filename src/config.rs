@@ -20,6 +20,7 @@ pub struct Config {
     pub files: FilesConfig,
     pub quicklinks: Vec<Quicklink>,
     pub clipboard: ClipboardConfig,
+    pub updates: UpdatesConfig,
     pub snippets: Vec<Snippet>,
     /// User-defined commands. In the file, each is a `[[commands]]` table.
     #[serde(rename = "commands")]
@@ -39,6 +40,7 @@ impl Default for Config {
             files: FilesConfig::default(),
             quicklinks: default_quicklinks(),
             clipboard: ClipboardConfig::default(),
+            updates: UpdatesConfig::default(),
             snippets: Vec::new(),
             scripts: Vec::new(),
             aliases: BTreeMap::new(),
@@ -225,6 +227,35 @@ impl Default for ClipboardConfig {
     }
 }
 
+/// The release source of the official builds. Empty until the first
+/// public release.
+pub const RELEASE_URL: &str = "";
+pub const RELEASE_PUBLIC_KEY: &str = "";
+
+#[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
+#[serde(default)]
+pub struct UpdatesConfig {
+    /// Look for a new release in the background.
+    pub check: bool,
+    /// The minimum time between two background checks.
+    pub interval_hours: u64,
+    /// The URL of the `latest.json` release file.
+    pub url: String,
+    /// The minisign public key that signs the release file.
+    pub public_key: String,
+}
+
+impl Default for UpdatesConfig {
+    fn default() -> Self {
+        Self {
+            check: true,
+            interval_hours: 24,
+            url: RELEASE_URL.into(),
+            public_key: RELEASE_PUBLIC_KEY.into(),
+        }
+    }
+}
+
 #[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
 pub struct Snippet {
     pub name: String,
@@ -349,6 +380,9 @@ fn validate(config: &Config) -> Result<(), String> {
     {
         return Err("launcher.top_offset must be between 0.0 and 0.9".into());
     }
+    if !(1..=720).contains(&config.updates.interval_hours) {
+        return Err("updates.interval_hours must be between 1 and 720".into());
+    }
     if config.clipboard.max_items == 0 || config.clipboard.max_items > 10_000 {
         return Err("clipboard.max_items must be between 1 and 10000".into());
     }
@@ -439,6 +473,12 @@ pub const TEMPLATE: &str = r##"# tmploc configuration.
 # retention_days = 7     # Entries older than this are deleted.
 # max_chars = 20000      # Longer texts are not saved.
 # ignore = ["-----BEGIN", "PRIVATE KEY"]   # Texts with these are not saved.
+
+# [updates]
+# check = true             # Look for a new release in the background.
+# interval_hours = 24      # The minimum time between two checks.
+# url = ""                 # The URL of latest.json. Empty: the official source.
+# public_key = ""          # The minisign public key of the source.
 
 # [aliases]
 # firefox = ["ff", "web"]   # Application name or desktop id.

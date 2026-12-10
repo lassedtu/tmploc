@@ -15,6 +15,7 @@ mod search;
 mod storage;
 mod theme;
 mod ui;
+mod update;
 
 use std::process::ExitCode;
 
@@ -42,6 +43,11 @@ fn main() -> ExitCode {
             no_layer_shell,
         } => client::run(request, no_layer_shell),
         cli::Command::ClipboardStore => clipboard::store_from_stdin(),
+        cli::Command::Update { check_only } => client::update(check_only),
+        cli::Command::FinishUpdate(pid) => {
+            logging::init();
+            client::finish_update(pid)
+        }
         cli::Command::Daemon { no_layer_shell } => {
             logging::init();
             daemon::run(no_layer_shell)

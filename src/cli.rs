@@ -16,6 +16,7 @@ Commands:
   quit      Stop the daemon
   emoji     Open the launcher in the emoji view
   clipboard Open the launcher in the clipboard view
+  update    Look for a new release and install it (--check: only look)
   daemon    Run the daemon in the foreground
 
 Options:
@@ -36,6 +37,12 @@ pub enum Command {
     },
     /// Internal: wl-paste runs this for each new clipboard text.
     ClipboardStore,
+    Update {
+        check_only: bool,
+    },
+    /// Internal: the new binary runs this after an update from the
+    /// launcher. The value is the PID of the old daemon.
+    FinishUpdate(u32),
     Help,
     Version,
 }
@@ -65,9 +72,28 @@ where
 {
     let mut no_layer_shell = false;
     let mut command: Option<&str> = None;
+    let args: Vec<String> = args.into_iter().map(Into::into).collect();
+
+    match args
+        .iter()
+        .map(String::as_str)
+        .collect::<Vec<_>>()
+        .as_slice()
+    {
+        ["update"] => return Ok(Command::Update { check_only: false }),
+        ["update", "--check"] | ["--check", "update"] => {
+            return Ok(Command::Update { check_only: true });
+        }
+        ["finish-update", pid] => {
+            return pid
+                .parse()
+                .map(Command::FinishUpdate)
+                .map_err(|_| ParseError::UnknownArgument((*pid).to_owned()));
+        }
+        _ => {}
+    }
 
     for arg in args {
-        let arg = arg.into();
         match arg.as_str() {
             "-h" | "--help" | "help" => return Ok(Command::Help),
             "-V" | "--version" => return Ok(Command::Version),

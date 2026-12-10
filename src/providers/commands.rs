@@ -110,6 +110,15 @@ const COMMANDS: &[Spec] = &[
         confirm: Some("Push Enter again to delete the clipboard history"),
     },
     Spec {
+        id: "update",
+        title: "Update tmploc",
+        subtitle: "Look for a new release of tmploc",
+        keywords: &["update", "upgrade", "version", "release"],
+        icon: "system-software-update",
+        action: Kind::Builtin(Builtin::CheckUpdate),
+        confirm: None,
+    },
+    Spec {
         id: "quit",
         title: "Quit tmploc",
         subtitle: "Stop the background process",
