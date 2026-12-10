@@ -30,6 +30,10 @@ pub fn database_file() -> PathBuf {
     data_dir().join("tmploc.db")
 }
 
+pub fn cache_dir() -> PathBuf {
+    xdg("XDG_CACHE_HOME", ".cache").join("tmploc")
+}
+
 pub fn state_dir() -> PathBuf {
     xdg("XDG_STATE_HOME", ".local/state").join("tmploc")
 }

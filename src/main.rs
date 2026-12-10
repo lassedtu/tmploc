@@ -9,6 +9,7 @@ mod daemon;
 mod hyprland;
 mod ipc;
 mod logging;
+mod net;
 mod paths;
 mod providers;
 mod search;

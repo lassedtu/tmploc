@@ -21,6 +21,7 @@ pub struct Config {
     pub quicklinks: Vec<Quicklink>,
     pub clipboard: ClipboardConfig,
     pub updates: UpdatesConfig,
+    pub currency: CurrencyConfig,
     pub snippets: Vec<Snippet>,
     /// User-defined commands. In the file, each is a `[[commands]]` table.
     #[serde(rename = "commands")]
@@ -41,6 +42,7 @@ impl Default for Config {
             quicklinks: default_quicklinks(),
             clipboard: ClipboardConfig::default(),
             updates: UpdatesConfig::default(),
+            currency: CurrencyConfig::default(),
             snippets: Vec::new(),
             scripts: Vec::new(),
             aliases: BTreeMap::new(),
@@ -87,6 +89,8 @@ pub struct ProvidersConfig {
     pub system: bool,
     /// Open windows and workspaces (Hyprland).
     pub windows: bool,
+    /// Currency conversion. Downloads exchange rates when you use it.
+    pub currency: bool,
 }
 
 impl Default for ProvidersConfig {
@@ -100,6 +104,7 @@ impl Default for ProvidersConfig {
             files: true,
             system: true,
             windows: true,
+            currency: true,
         }
     }
 }
@@ -225,6 +230,14 @@ impl Default for ClipboardConfig {
             ignore: vec!["-----BEGIN".into(), "PRIVATE KEY".into()],
         }
     }
+}
+
+#[derive(Debug, Clone, Default, Deserialize, PartialEq, Eq)]
+#[serde(default)]
+pub struct CurrencyConfig {
+    /// The currency for queries without a target, for example "DKK".
+    /// Empty: the currency of the locale.
+    pub default: String,
 }
 
 /// The release source of the official builds. Empty until the first
@@ -380,6 +393,12 @@ fn validate(config: &Config) -> Result<(), String> {
     {
         return Err("launcher.top_offset must be between 0.0 and 0.9".into());
     }
+    let default = config.currency.default.trim();
+    if !default.is_empty() && crate::providers::currency::code(default).is_none() {
+        return Err(format!(
+            "currency.default: '{default}' is not a known currency"
+        ));
+    }
     if !(1..=720).contains(&config.updates.interval_hours) {
         return Err("updates.interval_hours must be between 1 and 720".into());
     }
@@ -448,6 +467,7 @@ pub const TEMPLATE: &str = r##"# tmploc configuration.
 # files = true
 # system = true             # Lock, log out, suspend, reboot, shut down.
 # windows = true            # Open windows and workspaces.
+# currency = true           # Currency conversion (downloads exchange rates).
 
 # [search]
 # use_history = true
@@ -473,6 +493,9 @@ pub const TEMPLATE: &str = r##"# tmploc configuration.
 # retention_days = 7     # Entries older than this are deleted.
 # max_chars = 20000      # Longer texts are not saved.
 # ignore = ["-----BEGIN", "PRIVATE KEY"]   # Texts with these are not saved.
+
+# [currency]
+# default = ""             # For example "DKK". Empty: from the locale.
 
 # [updates]
 # check = true             # Look for a new release in the background.

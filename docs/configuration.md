@@ -40,6 +40,7 @@ quicklinks = true
 files = true
 system = true      # Lock, suspend, log out, reboot and shut down.
 windows = true     # Open windows and workspaces.
+currency = true    # Currency conversion. Downloads exchange rates.
 ```
 
 ## 3. Search
@@ -256,7 +257,23 @@ target = "~/Documents/notes"
 
 If you add one or more quicklinks, they replace the default quicklinks.
 
-## 11. Updates
+## 11. Currency
+
+```toml
+[currency]
+default = ""   # The target currency, for example "DKK".
+```
+
+If a query has no target currency, for example `100 usd`, tmploc
+converts to `default`. If `default` is empty, tmploc uses the currency
+of your locale (`LC_MONETARY` or `LANG`, for example `da_DK` gives
+DKK). If the locale has no known currency, tmploc uses the euro.
+
+The exchange rates are the reference rates of the European Central
+Bank. The bank publishes them one time each working day, so they are
+not live market rates.
+
+## 12. Updates
 
 tmploc looks for a new release one time each day. It does this in the
 background. If a new release is available, the empty launcher shows

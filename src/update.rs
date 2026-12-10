@@ -37,8 +37,8 @@ use crate::paths;
 
 /// The longest time that one download can take.
 const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(120);
-const MAX_METADATA_BYTES: &str = "65536";
-const MAX_BINARY_BYTES: &str = "104857600";
+const MAX_METADATA_BYTES: u64 = 64 * 1024;
+const MAX_BINARY_BYTES: u64 = 100 * 1024 * 1024;
 
 // ---- versions -------------------------------------------------------------
 
@@ -220,28 +220,8 @@ pub fn parse_signed(public_key: &str, data: &[u8], signature: &str) -> Result<Re
 
 // ---- downloads ------------------------------------------------------------
 
-/// Downloads `url` to `dest` with curl. Only HTTPS and `file://` URLs
-/// are allowed, also after redirects.
-fn download(url: &str, dest: &Path, max_bytes: &str) -> Result<(), String> {
-    let output = Command::new("curl")
-        .args(["--fail", "--silent", "--show-error", "--location"])
-        .args(["--proto", "=https,file", "--proto-redir", "=https"])
-        .args(["--max-time", &DOWNLOAD_TIMEOUT.as_secs().to_string()])
-        .args(["--max-filesize", max_bytes])
-        .arg("--output")
-        .arg(dest)
-        .arg("--")
-        .arg(url)
-        .output()
-        .map_err(|e| format!("Could not run curl: {e}"))?;
-    if output.status.success() {
-        Ok(())
-    } else {
-        Err(format!(
-            "Could not download {url}: {}",
-            String::from_utf8_lossy(&output.stderr).trim()
-        ))
-    }
+fn download(url: &str, dest: &Path, max_bytes: u64) -> Result<(), String> {
+    crate::net::download(url, dest, DOWNLOAD_TIMEOUT, max_bytes)
 }
 
 /// A file in a temporary directory that goes away when it is dropped.
@@ -570,7 +550,8 @@ mod tests {
     }
 
     fn keys() -> Keys {
-        let pair = minisign::KeyPair::generate_unencrypted_keypair(minisign::KeyAlgorithm::Ed25519).unwrap();
+        let pair = minisign::KeyPair::generate_unencrypted_keypair(minisign::KeyAlgorithm::Ed25519)
+            .unwrap();
         Keys {
             public: pair.pk.to_base64(),
             secret: pair.sk,

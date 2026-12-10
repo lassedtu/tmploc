@@ -85,6 +85,9 @@ struct State {
     /// The result of the last update check.
     update: crate::update::Saved,
     update_checking: bool,
+    /// Exchange rates, from the cache or a download.
+    rates: Option<providers::currency::ExchangeRates>,
+    rates_fetching: bool,
     watcher: Option<crate::clipboard::Watcher>,
 }
 
@@ -153,6 +156,8 @@ impl Launcher {
                 processes: Vec::new(),
                 update: crate::update::Saved::load(),
                 update_checking: false,
+                rates: providers::currency::load_cached(),
+                rates_fetching: false,
                 watcher: None,
             }),
             layer_shell,
@@ -515,6 +520,65 @@ impl Launcher {
                 Ok(AfterAction::Stay)
             }
         }
+    }
+
+    // ---- currency -------------------------------------------------------
+
+    /// The currency result for a query. Starts a download of the rates if
+    /// there are none or they are old.
+    fn currency_item(self: &Rc<Self>, query: &str) -> Option<Item> {
+        use providers::currency;
+        let (item, fetch) = {
+            let st = self.state.borrow();
+            if st.view != View::Main || !st.config.providers.currency {
+                return None;
+            }
+            let request = currency::parse(query)?;
+            let default = currency::default_currency(&st.config.currency.default);
+            let now = storage::now();
+            let fetch = !st.rates_fetching && st.rates.as_ref().is_none_or(|r| r.is_stale(now));
+            (currency::item(&request, default, st.rates.as_ref()), fetch)
+        };
+        if fetch {
+            self.fetch_rates();
+        }
+        item
+    }
+
+    fn fetch_rates(self: &Rc<Self>) {
+        self.state.borrow_mut().rates_fetching = true;
+        let this = Rc::clone(self);
+        glib::spawn_future_local(async move {
+            let now = storage::now();
+            let result = gio::spawn_blocking(move || providers::currency::fetch(now))
+                .await
+                .unwrap_or_else(|_| Err("The download stopped".into()));
+            let had_rates = {
+                let mut st = this.state.borrow_mut();
+                st.rates_fetching = false;
+                match result {
+                    Ok(rates) => {
+                        st.rates = Some(rates);
+                        true
+                    }
+                    Err(e) => {
+                        tracing::warn!("exchange rates: {e}");
+                        // Keep the old rates. Do not try again at once.
+                        if let Some(rates) = &mut st.rates {
+                            rates.fetched = now - providers::currency::REFRESH_AFTER + 600;
+                        }
+                        st.rates.is_some()
+                    }
+                }
+            };
+            if this.w.window.is_visible() && this.state.borrow().view == View::Main {
+                if had_rates {
+                    this.refresh_results();
+                } else {
+                    this.set_message("Could not download the exchange rates", true);
+                }
+            }
+        });
     }
 
     fn status(&self) -> String {
@@ -883,6 +947,7 @@ impl Launcher {
         let diagnostics =
             (self.state.borrow().view == View::Diagnostics).then(|| self.diagnostics());
         let update_item = self.update_item();
+        let mut currency_item = self.currency_item(&query);
         let (generation, search_files) = {
             let mut st = self.state.borrow_mut();
             st.generation += 1;
@@ -894,7 +959,13 @@ impl Launcher {
                     items.extend(st.catalog.empty_view(&st.config, &st.user));
                     items
                 }
-                View::Main => st.catalog.search(&query, &st.config, &st.user),
+                View::Main => {
+                    let mut items = st.catalog.search(&query, &st.config, &st.user);
+                    if let Some(item) = currency_item.take() {
+                        items.insert(0, item);
+                    }
+                    items
+                }
                 View::Emoji => providers::emoji::search(&query, &st.user, EMOJI_RESULTS),
                 View::Snippets => providers::snippets::search(&query, &st.catalog.snippets),
                 View::Diagnostics => providers::diagnostics::items(

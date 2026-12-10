@@ -39,6 +39,7 @@ These features are available:
 - System commands: lock, suspend, log out, reboot and shut down.
 - A process manager.
 - Diagnostics: the status of tmploc and a report that you can copy.
+- Currency conversion with the daily rates of the European Central Bank.
 - An updater that examines the signature of each release.
 - Window management on Hyprland: find, focus, move, float and close
   windows, and go to a workspace.
@@ -176,6 +177,12 @@ items, your quicklinks and the tmploc commands.
   unit, tmploc uses a usual one, for example `5 kg` gives pounds.
   tmploc knows units of length, mass, volume, time, data, speed, area
   and temperature.
+- **Currency conversion:** Type an amount, a currency and a target
+  currency, for example `100 usd to eur`, `$250` or `50 eur in dkk`.
+  Use the ISO code (`DKK`), a symbol (`$`, `€`, `£`) or a name
+  (`dollars`, `euros`). If you do not type a target currency, tmploc
+  uses the currency of your locale. tmploc knows the 30 currencies that
+  the European Central Bank publishes rates for.
 - **Files:** Type two or more letters of a file name. To search the
   full path, type a `/` in the query, for example `docs/report`.
 - **Quicklinks:** Type the title or an alias of the quicklink.
@@ -272,9 +279,19 @@ For all settings, refer to [docs/configuration.md](docs/configuration.md).
 tmploc keeps your data on your computer. It does not send data to a
 server. It does not need an online account.
 
-The only network access is the update check. It downloads the release
-data from GitHub with HTTPS. It sends no data about you. To stop it, set
-`check = false` in the `[updates]` section of the settings.
+tmploc uses the network only for these two functions:
+
+- **Update check:** tmploc downloads the release data from GitHub with
+  HTTPS. To stop it, set `check = false` in the `[updates]` section of
+  the settings.
+- **Currency conversion:** When you type a currency conversion, tmploc
+  downloads the exchange rates from the Frankfurter service
+  (`api.frankfurter.dev`) with HTTPS. It does this at most one time in
+  12 hours, and keeps the rates in `~/.cache/tmploc/`. The request does
+  not contain your query. To stop it, set `currency = false` in the
+  `[providers]` section of the settings.
+
+These requests send no data about you.
 
 tmploc uses these locations:
 
