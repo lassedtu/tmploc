@@ -3,6 +3,8 @@
 //! Set `TMPLOC_LOG` to change the filter, for example `TMPLOC_LOG=debug`.
 //! The default is `info`.
 
+use std::io::IsTerminal;
+
 use tracing_subscriber::EnvFilter;
 
 pub const ENV_VAR: &str = "TMPLOC_LOG";
@@ -12,5 +14,6 @@ pub fn init() {
     tracing_subscriber::fmt()
         .with_env_filter(filter)
         .with_writer(std::io::stderr)
+        .with_ansi(std::io::stderr().is_terminal())
         .init();
 }

@@ -1,0 +1,210 @@
+//! Search providers and the catalog that combines them.
+//!
+//! Applications, commands and quicklinks are small lists, so they are
+//! matched on the GTK thread in well under a frame. Files are matched on
+//! a worker thread (see [`files`]).
+
+pub mod apps;
+pub mod calculator;
+pub mod commands;
+pub mod files;
+pub mod quicklinks;
+
+use std::collections::HashMap;
+use std::path::Path;
+
+use gtk4::gio;
+
+use crate::config::Config;
+use crate::paths;
+use crate::search::rank::{self, Query};
+use crate::search::{self, Action, ActionKind, Category, Icon, Item};
+use crate::storage::Usage;
+
+#[derive(Default)]
+pub struct Catalog {
+    pub apps: Vec<Item>,
+    pub commands: Vec<Item>,
+    pub quicklinks: Vec<Item>,
+}
+
+impl Catalog {
+    pub fn load(config: &Config) -> Self {
+        Self {
+            apps: if config.providers.applications {
+                apps::discover()
+            } else {
+                Vec::new()
+            },
+            commands: if config.providers.commands {
+                commands::items()
+            } else {
+                Vec::new()
+            },
+            quicklinks: if config.providers.quicklinks {
+                quicklinks::items(&config.quicklinks)
+            } else {
+                Vec::new()
+            },
+        }
+    }
+
+    fn all(&self) -> impl Iterator<Item = &Item> {
+        self.apps
+            .iter()
+            .chain(&self.quicklinks)
+            .chain(&self.commands)
+    }
+
+    /// Finds an item by its id. File ids are built on demand, if the file
+    /// still exists.
+    pub fn find(&self, id: &str) -> Option<Item> {
+        if let Some(path) = id.strip_prefix("file:") {
+            let path = Path::new(path);
+            return path
+                .symlink_metadata()
+                .ok()
+                .map(|m| file_item(path, m.is_dir()));
+        }
+        self.all().find(|item| item.id == id).cloned()
+    }
+
+    /// The results for a query, without files.
+    pub fn search(
+        &self,
+        query: &str,
+        config: &Config,
+        history: &HashMap<String, Usage>,
+    ) -> Vec<Item> {
+        let mut results = Vec::new();
+        if config.providers.calculator
+            && let Some(item) = calculator_item(query)
+        {
+            results.push(item);
+        }
+
+        let mut q = Query::new(query);
+        let now = crate::storage::now();
+        let history_for_rank = if config.search.use_history {
+            Some(history)
+        } else {
+            None
+        };
+        let mut scored: Vec<(rank::RankKey, &Item)> = self
+            .all()
+            .filter_map(|item| {
+                let m = q.score(&item.title, &item.keywords)?;
+                let usage = history_for_rank.and_then(|h| h.get(&item.id));
+                Some((
+                    rank::rank_key(m, item.category, &item.title, usage, now),
+                    item,
+                ))
+            })
+            .collect();
+        scored.sort_by(|a, b| a.0.cmp(&b.0));
+        results.extend(scored.into_iter().map(|(_, item)| {
+            let mut item = item.clone();
+            search::add_forget_action(&mut item, history);
+            item
+        }));
+        results
+    }
+
+    /// The results for an empty query: recent items, then quicklinks,
+    /// then commands. Items are not repeated.
+    pub fn empty_view(&self, config: &Config, history: &HashMap<String, Usage>) -> Vec<Item> {
+        let mut results: Vec<Item> = Vec::new();
+        let mut seen = std::collections::HashSet::new();
+        if config.search.use_history {
+            for id in rank::recent_order(history) {
+                if results.len() >= config.search.recent_items {
+                    break;
+                }
+                if let Some(mut item) = self.find(&id) {
+                    if !config.providers.files && item.id.starts_with("file:") {
+                        continue;
+                    }
+                    search::add_forget_action(&mut item, history);
+                    seen.insert(item.id.clone());
+                    results.push(item);
+                }
+            }
+        }
+        for item in self.quicklinks.iter().chain(&self.commands) {
+            if seen.insert(item.id.clone()) {
+                results.push(item.clone());
+            }
+        }
+        results
+    }
+}
+
+pub fn calculator_item(query: &str) -> Option<Item> {
+    let query = query.trim();
+    if !calculator::looks_like_math(query) {
+        return None;
+    }
+    let (title, subtitle, actions) = match calculator::evaluate(query) {
+        Ok(value) => {
+            let text = calculator::format(value);
+            (
+                text.clone(),
+                format!("{query} ="),
+                vec![
+                    Action::new("Copy Result", ActionKind::Copy(text)),
+                    Action::new("Copy Expression", ActionKind::Copy(query.to_owned())),
+                ],
+            )
+        }
+        Err(error) => (
+            "Cannot calculate".to_owned(),
+            format!("{query}: {error}"),
+            Vec::new(),
+        ),
+    };
+    Some(Item {
+        id: "calc".into(),
+        title,
+        subtitle,
+        icon: Icon::Named("accessories-calculator"),
+        category: Category::Calculator,
+        keywords: Vec::new(),
+        actions,
+        track_usage: false,
+        confirm: None,
+    })
+}
+
+pub fn file_item(path: &Path, is_dir: bool) -> Item {
+    let name = path.file_name().map_or_else(
+        || path.display().to_string(),
+        |n| n.to_string_lossy().into_owned(),
+    );
+    let parent = path.parent().map(paths::display).unwrap_or_default();
+    let icon = if is_dir {
+        Icon::Named("folder")
+    } else {
+        let (content_type, _) = gio::content_type_guess(Some(path), None);
+        Icon::Gio(gio::content_type_get_icon(&content_type))
+    };
+    Item {
+        id: format!("file:{}", path.display()),
+        title: name,
+        subtitle: parent,
+        icon,
+        category: if is_dir {
+            Category::Folder
+        } else {
+            Category::File
+        },
+        keywords: Vec::new(),
+        actions: vec![
+            Action::new("Open", ActionKind::OpenPath(path.to_owned())),
+            Action::new("Show in Folder", ActionKind::RevealPath(path.to_owned())),
+            Action::new("Copy Path", ActionKind::Copy(path.display().to_string()))
+                .with_shortcut("Ctrl+C"),
+        ],
+        track_usage: true,
+        confirm: None,
+    }
+}

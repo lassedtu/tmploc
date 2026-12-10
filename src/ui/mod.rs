@@ -1,0 +1,1212 @@
+//! The launcher window and its state.
+//!
+//! All of this runs on the GTK main thread. Work that can block (the file
+//! index and file search) runs on worker threads through
+//! `gio::spawn_blocking`, and only plain data comes back.
+
+mod style;
+
+use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
+use std::rc::Rc;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use gtk4::prelude::*;
+use gtk4::{gdk, gio, glib, pango};
+use gtk4_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
+
+use crate::config::{self, Config};
+use crate::ipc::{Reply, Request};
+use crate::providers::{self, Catalog, files};
+use crate::search::{ActionKind, Builtin, Category, Icon, Item};
+use crate::storage::{self, Storage, Usage};
+use crate::{actions, hyprland, paths, theme};
+
+pub const APP_ID: &str = "dev.tmploc.Tmploc";
+/// The layer-shell namespace. Hyprland layer rules match on this name.
+pub const LAYER_NAMESPACE: &str = "tmploc";
+
+/// Rebuild the file index on show if it is older than this.
+const INDEX_MAX_AGE: Duration = Duration::from_secs(10 * 60);
+const FILE_RESULTS: usize = 30;
+const FILE_SEARCH_DELAY: Duration = Duration::from_millis(60);
+const RELOAD_DELAY: Duration = Duration::from_millis(250);
+
+struct Widgets {
+    window: gtk4::ApplicationWindow,
+    root: gtk4::Overlay,
+    entry: gtk4::Entry,
+    list: gtk4::ListBox,
+    scroll: gtk4::ScrolledWindow,
+    status: gtk4::Label,
+    primary_hint: gtk4::Label,
+    actions_panel: gtk4::Box,
+    actions_list: gtk4::ListBox,
+    css: gtk4::CssProvider,
+}
+
+struct State {
+    config: Config,
+    config_error: Option<String>,
+    catalog: Catalog,
+    storage: Option<Storage>,
+    history: HashMap<String, Usage>,
+    theme_source: theme::Source,
+    file_index: Arc<files::Index>,
+    index_built: Option<Instant>,
+    indexing: bool,
+    results: Vec<Item>,
+    /// Bumped on every query change. Late file results with an older value
+    /// are dropped.
+    generation: u64,
+    /// The id of an item that waits for a second Enter.
+    armed: Option<String>,
+    /// A message for the footer, for example a launch error.
+    message: Option<(String, bool)>,
+    file_timer: Option<glib::SourceId>,
+    theme_timer: Option<glib::SourceId>,
+    config_timer: Option<glib::SourceId>,
+    apps_timer: Option<glib::SourceId>,
+    monitors: Vec<gio::FileMonitor>,
+}
+
+pub struct Launcher {
+    app: gtk4::Application,
+    w: Widgets,
+    state: RefCell<State>,
+    layer_shell: bool,
+    started: Instant,
+    _hold: RefCell<Option<gio::ApplicationHoldGuard>>,
+    suppress_change: Cell<bool>,
+}
+
+impl Launcher {
+    pub fn new(app: &gtk4::Application, no_layer_shell: bool) -> Rc<Self> {
+        let loaded = config::load();
+        let storage = match Storage::open(&paths::database_file()) {
+            Ok(s) => Some(s),
+            Err(e) => {
+                tracing::error!("cannot open the database, history is off: {e}");
+                None
+            }
+        };
+        let history = storage
+            .as_ref()
+            .and_then(|s| s.all().ok())
+            .unwrap_or_default();
+        let catalog = Catalog::load(&loaded.config);
+
+        let layer_shell = !no_layer_shell && gtk4_layer_shell::is_supported();
+        let w = build_widgets(app, layer_shell);
+
+        let launcher = Rc::new(Self {
+            app: app.clone(),
+            w,
+            state: RefCell::new(State {
+                config: loaded.config,
+                config_error: loaded.error,
+                catalog,
+                storage,
+                history,
+                theme_source: theme::Source::Fallback {
+                    reason: "not loaded".into(),
+                },
+                file_index: Arc::new(files::Index::default()),
+                index_built: None,
+                indexing: false,
+                results: Vec::new(),
+                generation: 0,
+                armed: None,
+                message: None,
+                file_timer: None,
+                theme_timer: None,
+                config_timer: None,
+                apps_timer: None,
+                monitors: Vec::new(),
+            }),
+            layer_shell,
+            started: Instant::now(),
+            _hold: RefCell::new(Some(app.hold())),
+            suppress_change: Cell::new(false),
+        });
+
+        launcher.apply_theme();
+        launcher.connect_signals();
+        launcher.watch_files();
+        launcher.rebuild_file_index();
+        launcher
+    }
+
+    // ---- requests -------------------------------------------------------
+
+    pub fn handle(self: &Rc<Self>, request: Request) -> Reply {
+        match request {
+            Request::Toggle => {
+                if self.w.window.is_visible() {
+                    self.hide();
+                } else {
+                    self.show();
+                }
+                Reply::Ok(String::new())
+            }
+            Request::Show => {
+                self.show();
+                Reply::Ok(String::new())
+            }
+            Request::Hide => {
+                self.hide();
+                Reply::Ok(String::new())
+            }
+            Request::Reload => {
+                self.reload();
+                match &self.state.borrow().config_error {
+                    Some(e) => Reply::Error(format!("reloaded with default settings: {e}")),
+                    None => Reply::Ok(String::new()),
+                }
+            }
+            Request::Status => Reply::Ok(self.status()),
+            Request::Quit => {
+                let app = self.app.clone();
+                glib::idle_add_local_once(move || app.quit());
+                Reply::Ok(String::new())
+            }
+        }
+    }
+
+    pub fn show(self: &Rc<Self>) {
+        if self.w.window.is_visible() {
+            self.w.entry.grab_focus();
+            return;
+        }
+        self.place_on_focused_monitor();
+        self.close_actions();
+        {
+            let mut st = self.state.borrow_mut();
+            st.armed = None;
+            st.message = st
+                .config_error
+                .clone()
+                .map(|e| (format!("Settings error: {e}"), true));
+        }
+        self.set_query("");
+        self.refresh_results();
+        self.w.window.present();
+        self.w.entry.grab_focus();
+
+        let stale = self
+            .state
+            .borrow()
+            .index_built
+            .is_none_or(|t| t.elapsed() > INDEX_MAX_AGE);
+        if stale {
+            self.rebuild_file_index();
+        }
+    }
+
+    pub fn hide(&self) {
+        self.close_actions();
+        self.w.window.set_visible(false);
+    }
+
+    pub fn reload(self: &Rc<Self>) {
+        let loaded = config::load();
+        let catalog = Catalog::load(&loaded.config);
+        {
+            let mut st = self.state.borrow_mut();
+            st.config = loaded.config;
+            st.config_error = loaded.error;
+            st.catalog = catalog;
+        }
+        self.apply_theme();
+        self.rebuild_file_index();
+        if self.w.window.is_visible() {
+            self.refresh_results();
+        }
+        tracing::info!("reloaded");
+    }
+
+    fn status(&self) -> String {
+        let st = self.state.borrow();
+        let files = if !st.config.providers.files {
+            "off".to_owned()
+        } else if st.indexing {
+            format!("{} entries (indexing)", st.file_index.entries.len())
+        } else {
+            format!(
+                "{} entries{}",
+                st.file_index.entries.len(),
+                if st.file_index.truncated {
+                    " (limit reached)"
+                } else {
+                    ""
+                }
+            )
+        };
+        let config_line = match &st.config_error {
+            Some(e) => format!("error, using defaults ({e})"),
+            None if paths::config_file().exists() => paths::display(&paths::config_file()),
+            None => "defaults (no config file)".to_owned(),
+        };
+        [
+            format!("pid:          {}", std::process::id()),
+            format!("uptime:       {}s", self.started.elapsed().as_secs()),
+            format!("visible:      {}", self.w.window.is_visible()),
+            format!(
+                "window:       {}",
+                if self.layer_shell {
+                    "layer shell"
+                } else {
+                    "normal window"
+                }
+            ),
+            format!("theme:        {}", st.theme_source),
+            format!("config:       {config_line}"),
+            format!("applications: {}", st.catalog.apps.len()),
+            format!("quicklinks:   {}", st.catalog.quicklinks.len()),
+            format!("files:        {files}"),
+            format!(
+                "history:      {}",
+                if st.storage.is_some() {
+                    format!("{} items", st.history.len())
+                } else {
+                    "not available".to_owned()
+                }
+            ),
+        ]
+        .join("\n")
+    }
+
+    // ---- theme ----------------------------------------------------------
+
+    fn apply_theme(&self) {
+        let (palette, source) = theme::load_active();
+        let tokens = {
+            let st = self.state.borrow();
+            theme::Tokens::from_palette(palette.as_ref(), &st.config.theme)
+        };
+        let css = format!("{}{}", tokens.css_definitions(), style::BASE_CSS);
+        self.w.css.load_from_string(&css);
+        tracing::info!("theme: {source}");
+        self.state.borrow_mut().theme_source = source;
+    }
+
+    fn watch_files(self: &Rc<Self>) {
+        let mut monitors = Vec::new();
+        for path in theme::watch_files() {
+            if let Some(m) = self.monitor(&path, Self::schedule_theme_reload) {
+                monitors.push(m);
+            }
+        }
+        if let Some(m) = self.monitor(&paths::config_file(), Self::schedule_config_reload) {
+            monitors.push(m);
+        }
+        self.state.borrow_mut().monitors = monitors;
+
+        let this = Rc::clone(self);
+        gio::AppInfoMonitor::get().connect_changed(move |_| this.schedule_apps_reload());
+    }
+
+    fn monitor(
+        self: &Rc<Self>,
+        path: &std::path::Path,
+        on_change: fn(&Rc<Self>),
+    ) -> Option<gio::FileMonitor> {
+        // A file monitor watches the name in its directory, so it also sees
+        // atomic replacement (write to a temporary file, then rename).
+        let file = gio::File::for_path(path);
+        let monitor = file
+            .monitor_file(gio::FileMonitorFlags::WATCH_MOVES, gio::Cancellable::NONE)
+            .inspect_err(|e| tracing::debug!("cannot watch {}: {e}", path.display()))
+            .ok()?;
+        let this = Rc::clone(self);
+        monitor.connect_changed(move |_, _, _, event| {
+            if !matches!(event, gio::FileMonitorEvent::ChangesDoneHint) {
+                on_change(&this);
+            }
+        });
+        Some(monitor)
+    }
+
+    fn debounce(
+        self: &Rc<Self>,
+        slot: fn(&mut State) -> &mut Option<glib::SourceId>,
+        delay: Duration,
+        run: fn(&Rc<Self>),
+    ) {
+        if let Some(id) = slot(&mut self.state.borrow_mut()).take() {
+            id.remove();
+        }
+        let this = Rc::clone(self);
+        let id = glib::timeout_add_local_once(delay, move || {
+            *slot(&mut this.state.borrow_mut()) = None;
+            run(&this);
+        });
+        *slot(&mut self.state.borrow_mut()) = Some(id);
+    }
+
+    fn schedule_theme_reload(self: &Rc<Self>) {
+        self.debounce(
+            |s| &mut s.theme_timer,
+            RELOAD_DELAY,
+            |this| {
+                this.apply_theme();
+            },
+        );
+    }
+
+    fn schedule_config_reload(self: &Rc<Self>) {
+        self.debounce(
+            |s| &mut s.config_timer,
+            RELOAD_DELAY,
+            |this| {
+                tracing::info!("settings file changed");
+                this.reload();
+            },
+        );
+    }
+
+    fn schedule_apps_reload(self: &Rc<Self>) {
+        self.debounce(
+            |s| &mut s.apps_timer,
+            Duration::from_secs(1),
+            |this| {
+                let apps = {
+                    let st = this.state.borrow();
+                    if st.config.providers.applications {
+                        providers::apps::discover()
+                    } else {
+                        Vec::new()
+                    }
+                };
+                this.state.borrow_mut().catalog.apps = apps;
+                if this.w.window.is_visible() {
+                    this.refresh_results();
+                }
+            },
+        );
+    }
+
+    // ---- files ----------------------------------------------------------
+
+    fn rebuild_file_index(self: &Rc<Self>) {
+        let config = {
+            let mut st = self.state.borrow_mut();
+            if !st.config.providers.files {
+                st.file_index = Arc::new(files::Index::default());
+                return;
+            }
+            if st.indexing {
+                return;
+            }
+            st.indexing = true;
+            st.config.files.clone()
+        };
+        let this = Rc::clone(self);
+        glib::spawn_future_local(async move {
+            let result = gio::spawn_blocking(move || files::build_index(&config)).await;
+            let mut st = this.state.borrow_mut();
+            st.indexing = false;
+            match result {
+                Ok(index) => {
+                    st.file_index = Arc::new(index);
+                    st.index_built = Some(Instant::now());
+                }
+                Err(_) => tracing::error!("the file index worker failed"),
+            }
+        });
+    }
+
+    fn schedule_file_search(self: &Rc<Self>, query: String, generation: u64) {
+        if let Some(id) = self.state.borrow_mut().file_timer.take() {
+            id.remove();
+        }
+        let this = Rc::clone(self);
+        let id = glib::timeout_add_local_once(FILE_SEARCH_DELAY, move || {
+            this.state.borrow_mut().file_timer = None;
+            let index = Arc::clone(&this.state.borrow().file_index);
+            let this2 = Rc::clone(&this);
+            glib::spawn_future_local(async move {
+                let hits =
+                    gio::spawn_blocking(move || files::search(&index, &query, FILE_RESULTS)).await;
+                if let Ok(hits) = hits {
+                    this2.files_ready(generation, &hits);
+                }
+            });
+        });
+        self.state.borrow_mut().file_timer = Some(id);
+    }
+
+    fn files_ready(&self, generation: u64, hits: &[files::Hit]) {
+        let selected = self.selected_index();
+        {
+            let mut st = self.state.borrow_mut();
+            if st.generation != generation || hits.is_empty() {
+                return;
+            }
+            let max = st.config.launcher.max_results;
+            let history = st.history.clone();
+            let known: std::collections::HashSet<String> =
+                st.results.iter().map(|i| i.id.clone()).collect();
+            for hit in hits {
+                if st.results.len() >= max {
+                    break;
+                }
+                let mut item = providers::file_item(&hit.path, hit.is_dir);
+                if known.contains(&item.id) {
+                    continue;
+                }
+                crate::search::add_forget_action(&mut item, &history);
+                st.results.push(item);
+            }
+        }
+        // New rows go after the current ones, so the selection stays.
+        self.render(selected.unwrap_or(0));
+    }
+
+    // ---- results --------------------------------------------------------
+
+    fn set_query(&self, text: &str) {
+        self.suppress_change.set(true);
+        self.w.entry.set_text(text);
+        self.suppress_change.set(false);
+    }
+
+    fn refresh_results(self: &Rc<Self>) {
+        let query = self.w.entry.text().to_string();
+        let (generation, search_files) = {
+            let mut st = self.state.borrow_mut();
+            st.generation += 1;
+            st.armed = None;
+            let mut results = if query.trim().is_empty() {
+                st.catalog.empty_view(&st.config, &st.history)
+            } else {
+                st.catalog.search(&query, &st.config, &st.history)
+            };
+            results.truncate(st.config.launcher.max_results);
+            st.results = results;
+            let search_files = st.config.providers.files
+                && query.trim().chars().count() >= st.config.search.file_min_chars;
+            (st.generation, search_files)
+        };
+        if let Some(id) = self.state.borrow_mut().file_timer.take() {
+            id.remove();
+        }
+        self.render(0);
+        if search_files {
+            self.schedule_file_search(query.trim().to_owned(), generation);
+        }
+    }
+
+    fn render(&self, select: usize) {
+        let list = &self.w.list;
+        list.remove_all();
+        let st = self.state.borrow();
+        for item in &st.results {
+            let armed = st.armed.as_deref() == Some(item.id.as_str());
+            list.append(&build_row(item, armed));
+        }
+        let count = st.results.len();
+        drop(st);
+        if count > 0 {
+            self.select(select.min(count - 1));
+        } else {
+            self.update_footer();
+        }
+    }
+
+    fn selected_index(&self) -> Option<usize> {
+        self.w
+            .list
+            .selected_row()
+            .and_then(|r| usize::try_from(r.index()).ok())
+    }
+
+    fn select(&self, index: usize) {
+        if let Some(row) = self.w.list.row_at_index(index as i32) {
+            self.w.list.select_row(Some(&row));
+            scroll_into_view(&self.w.scroll, &self.w.list, &row);
+        }
+        self.update_footer();
+    }
+
+    fn move_selection(&self, delta: i32) {
+        let count = self.state.borrow().results.len() as i32;
+        if count == 0 {
+            return;
+        }
+        let current = self.selected_index().map_or(-1, |i| i as i32);
+        let next = if current < 0 {
+            0
+        } else if delta.abs() == 1 {
+            (current + delta).rem_euclid(count)
+        } else {
+            (current + delta).clamp(0, count - 1)
+        };
+        self.select(next as usize);
+    }
+
+    fn selected_item(&self) -> Option<Item> {
+        let index = self.selected_index()?;
+        self.state.borrow().results.get(index).cloned()
+    }
+
+    fn update_footer(&self) {
+        let st = self.state.borrow();
+        let status = &self.w.status;
+        status.remove_css_class("tmploc-status-error");
+        status.remove_css_class("tmploc-status-ok");
+        if let Some((text, is_error)) = &st.message {
+            status.set_text(text);
+            status.add_css_class(if *is_error {
+                "tmploc-status-error"
+            } else {
+                "tmploc-status-ok"
+            });
+        } else if self.w.entry.text().trim().is_empty() {
+            status.set_text("tmploc");
+        } else {
+            let n = st.results.len();
+            status.set_text(&format!("{n} result{}", if n == 1 { "" } else { "s" }));
+        }
+        drop(st);
+        let label = self
+            .selected_item()
+            .and_then(|i| i.primary().map(|a| a.label.clone()))
+            .unwrap_or_else(|| "Open".into());
+        self.w.primary_hint.set_text(&label);
+    }
+
+    fn set_message(&self, text: impl Into<String>, is_error: bool) {
+        self.state.borrow_mut().message = Some((text.into(), is_error));
+        self.update_footer();
+    }
+
+    // ---- actions --------------------------------------------------------
+
+    fn activate_selected(self: &Rc<Self>) {
+        let Some(item) = self.selected_item() else {
+            return;
+        };
+        if item.primary().is_none() {
+            return;
+        }
+        if let Some(confirm) = &item.confirm {
+            let armed = self.state.borrow().armed.as_deref() == Some(item.id.as_str());
+            if !armed {
+                let index = self.selected_index().unwrap_or(0);
+                self.state.borrow_mut().armed = Some(item.id.clone());
+                self.render(index);
+                self.set_message(confirm.clone(), false);
+                return;
+            }
+        }
+        self.run_action(&item, 0);
+    }
+
+    fn run_action(self: &Rc<Self>, item: &Item, index: usize) {
+        let Some(action) = item.actions.get(index) else {
+            return;
+        };
+        let result: Result<AfterAction, String> = match &action.kind {
+            ActionKind::LaunchApp(info) => actions::launch_app(info).map(|()| AfterAction::Hide),
+            ActionKind::OpenUri(uri) => actions::open_uri(uri).map(|()| AfterAction::Hide),
+            ActionKind::OpenPath(path) => actions::open_path(path).map(|()| AfterAction::Hide),
+            ActionKind::RevealPath(path) => actions::reveal_path(path).map(|()| AfterAction::Hide),
+            ActionKind::Copy(text) => {
+                actions::copy_text(text);
+                Ok(AfterAction::Hide)
+            }
+            ActionKind::Builtin(builtin) => self.run_builtin(*builtin),
+            ActionKind::Forget(id) => {
+                self.forget(id);
+                Ok(AfterAction::Refresh)
+            }
+        };
+        match result {
+            Ok(after) => {
+                if item.track_usage && !matches!(action.kind, ActionKind::Forget(_)) {
+                    self.record_use(&item.id);
+                }
+                match after {
+                    AfterAction::Hide => self.hide(),
+                    AfterAction::Refresh => {
+                        self.close_actions();
+                        self.refresh_results();
+                    }
+                    AfterAction::Stay => self.close_actions(),
+                }
+            }
+            Err(error) => {
+                tracing::warn!("{error}");
+                self.close_actions();
+                self.set_message(error, true);
+            }
+        }
+    }
+
+    fn run_builtin(self: &Rc<Self>, builtin: Builtin) -> Result<AfterAction, String> {
+        match builtin {
+            Builtin::OpenSettings => {
+                let path = paths::config_file();
+                if !path.exists() {
+                    std::fs::create_dir_all(paths::config_dir())
+                        .and_then(|()| std::fs::write(&path, config::TEMPLATE))
+                        .map_err(|e| format!("Could not create {}: {e}", paths::display(&path)))?;
+                }
+                actions::open_path(&path)?;
+                Ok(AfterAction::Hide)
+            }
+            Builtin::Reload => {
+                self.reload();
+                let error = self.state.borrow().config_error.clone();
+                match error {
+                    Some(e) => Err(format!("Settings error: {e}")),
+                    None => {
+                        self.set_query("");
+                        self.refresh_results();
+                        self.set_message("Reloaded", false);
+                        Ok(AfterAction::Stay)
+                    }
+                }
+            }
+            Builtin::RebuildFileIndex => {
+                self.state.borrow_mut().index_built = None;
+                self.rebuild_file_index();
+                self.set_message("Rebuilding the file index", false);
+                Ok(AfterAction::Stay)
+            }
+            Builtin::ClearHistory => {
+                {
+                    let mut st = self.state.borrow_mut();
+                    if let Some(storage) = &st.storage {
+                        storage
+                            .clear()
+                            .map_err(|e| format!("Could not clear the history: {e}"))?;
+                    }
+                    st.history.clear();
+                }
+                self.set_query("");
+                self.refresh_results();
+                self.set_message("Usage history cleared", false);
+                Ok(AfterAction::Stay)
+            }
+            Builtin::Quit => {
+                let app = self.app.clone();
+                glib::idle_add_local_once(move || app.quit());
+                Ok(AfterAction::Hide)
+            }
+        }
+    }
+
+    fn record_use(&self, id: &str) {
+        let mut st = self.state.borrow_mut();
+        let now = storage::now();
+        if let Some(storage) = &st.storage
+            && let Err(e) = storage.record_use(id, now)
+        {
+            tracing::warn!("could not save usage: {e}");
+        }
+        let entry = st.history.entry(id.to_owned()).or_insert(Usage {
+            count: 0,
+            last_used: now,
+        });
+        entry.count += 1;
+        entry.last_used = now;
+    }
+
+    fn forget(&self, id: &str) {
+        let mut st = self.state.borrow_mut();
+        if let Some(storage) = &st.storage
+            && let Err(e) = storage.forget(id)
+        {
+            tracing::warn!("could not update the history: {e}");
+        }
+        st.history.remove(id);
+    }
+
+    // ---- action panel ---------------------------------------------------
+
+    fn actions_open(&self) -> bool {
+        self.w.actions_panel.is_visible()
+    }
+
+    fn open_actions(&self) {
+        let Some(item) = self.selected_item() else {
+            return;
+        };
+        if item.actions.is_empty() {
+            return;
+        }
+        let list = &self.w.actions_list;
+        list.remove_all();
+        for (i, action) in item.actions.iter().enumerate() {
+            let row_box = gtk4::Box::new(gtk4::Orientation::Horizontal, 16);
+            let label = gtk4::Label::new(Some(&action.label));
+            label.set_xalign(0.0);
+            label.set_hexpand(true);
+            row_box.append(&label);
+            let key = if i == 0 { Some("↵") } else { action.shortcut };
+            if let Some(key) = key {
+                row_box.append(&key_cap(key));
+            }
+            let row = gtk4::ListBoxRow::new();
+            row.set_child(Some(&row_box));
+            list.append(&row);
+        }
+        if let Some(first) = list.row_at_index(0) {
+            list.select_row(Some(&first));
+        }
+        self.w.actions_panel.set_visible(true);
+    }
+
+    fn close_actions(&self) {
+        self.w.actions_panel.set_visible(false);
+    }
+
+    fn move_action_selection(&self, delta: i32) {
+        let list = &self.w.actions_list;
+        let count = self.selected_item().map_or(0, |i| i.actions.len()) as i32;
+        if count == 0 {
+            return;
+        }
+        let current = list.selected_row().map_or(0, |r| r.index());
+        let next = (current + delta).rem_euclid(count);
+        if let Some(row) = list.row_at_index(next) {
+            list.select_row(Some(&row));
+        }
+    }
+
+    fn activate_selected_action(self: &Rc<Self>) {
+        let Some(item) = self.selected_item() else {
+            return;
+        };
+        let index = self
+            .w
+            .actions_list
+            .selected_row()
+            .map_or(0, |r| r.index().max(0) as usize);
+        if index == 0 {
+            self.close_actions();
+            self.activate_selected();
+        } else {
+            self.run_action(&item, index);
+        }
+    }
+
+    /// Runs the action of the selected item that has `shortcut`.
+    fn run_shortcut(self: &Rc<Self>, shortcut: &str) -> bool {
+        let Some(item) = self.selected_item() else {
+            return false;
+        };
+        let Some(index) = item
+            .actions
+            .iter()
+            .position(|a| a.shortcut == Some(shortcut))
+        else {
+            return false;
+        };
+        self.run_action(&item, index);
+        true
+    }
+
+    // ---- signals and keys -----------------------------------------------
+
+    fn connect_signals(self: &Rc<Self>) {
+        let this = Rc::clone(self);
+        self.w.entry.connect_changed(move |_| {
+            if this.suppress_change.get() {
+                return;
+            }
+            this.state.borrow_mut().message = None;
+            this.close_actions();
+            this.refresh_results();
+        });
+
+        let this = Rc::clone(self);
+        self.w.list.connect_row_activated(move |_, row| {
+            this.select(row.index().max(0) as usize);
+            this.activate_selected();
+        });
+
+        let this = Rc::clone(self);
+        self.w.actions_list.connect_row_activated(move |list, row| {
+            list.select_row(Some(row));
+            this.activate_selected_action();
+        });
+
+        let keys = gtk4::EventControllerKey::new();
+        keys.set_propagation_phase(gtk4::PropagationPhase::Capture);
+        let this = Rc::clone(self);
+        keys.connect_key_pressed(move |_, key, _, modifiers| this.on_key(key, modifiers));
+        self.w.window.add_controller(keys);
+
+        // A normal window can be closed by the window manager; keep the
+        // daemon and the window object.
+        self.w.window.connect_close_request(|window| {
+            window.set_visible(false);
+            glib::Propagation::Stop
+        });
+    }
+
+    fn on_key(self: &Rc<Self>, key: gdk::Key, modifiers: gdk::ModifierType) -> glib::Propagation {
+        use gdk::Key;
+        let ctrl = modifiers.contains(gdk::ModifierType::CONTROL_MASK);
+        let panel = self.actions_open();
+        let handled = match key {
+            Key::Escape => {
+                if panel {
+                    self.close_actions();
+                } else {
+                    self.hide();
+                }
+                true
+            }
+            Key::Up | Key::KP_Up => {
+                self.move_any(panel, -1);
+                true
+            }
+            Key::Down | Key::KP_Down => {
+                self.move_any(panel, 1);
+                true
+            }
+            Key::p | Key::P if ctrl => {
+                self.move_any(panel, -1);
+                true
+            }
+            Key::n | Key::N if ctrl => {
+                self.move_any(panel, 1);
+                true
+            }
+            Key::Page_Up => {
+                self.move_selection(-6);
+                true
+            }
+            Key::Page_Down => {
+                self.move_selection(6);
+                true
+            }
+            Key::Return | Key::KP_Enter | Key::ISO_Enter => {
+                if panel {
+                    self.activate_selected_action();
+                } else {
+                    self.activate_selected();
+                }
+                true
+            }
+            Key::k | Key::K if ctrl => {
+                if panel {
+                    self.close_actions();
+                } else {
+                    self.open_actions();
+                }
+                true
+            }
+            Key::Tab if !panel => {
+                self.open_actions();
+                true
+            }
+            Key::ISO_Left_Tab if panel => {
+                self.close_actions();
+                true
+            }
+            Key::Tab | Key::ISO_Left_Tab => true,
+            Key::c | Key::C if ctrl && !self.entry_has_selection() => self.run_shortcut("Ctrl+C"),
+            _ => false,
+        };
+        if handled {
+            glib::Propagation::Stop
+        } else {
+            glib::Propagation::Proceed
+        }
+    }
+
+    fn move_any(&self, panel: bool, delta: i32) {
+        if panel {
+            self.move_action_selection(delta);
+        } else {
+            self.move_selection(delta);
+        }
+    }
+
+    fn entry_has_selection(&self) -> bool {
+        self.w.entry.selection_bounds().is_some()
+    }
+
+    // ---- placement ------------------------------------------------------
+
+    fn place_on_focused_monitor(&self) {
+        let window = &self.w.window;
+        let monitor = find_focused_monitor();
+        let geometry = monitor
+            .as_ref()
+            .map(gdk::prelude::MonitorExt::geometry)
+            .or_else(|| {
+                gdk::Display::default()
+                    .and_then(|d| d.monitors().item(0))
+                    .and_downcast::<gdk::Monitor>()
+                    .map(|m| m.geometry())
+            });
+
+        let st = self.state.borrow();
+        let launcher = &st.config.launcher;
+        let (width, height) = match geometry {
+            Some(g) => fit_size(launcher.width, launcher.height, g.width(), g.height()),
+            None => (launcher.width, launcher.height),
+        };
+        self.w.root.set_size_request(width, height);
+
+        if self.layer_shell {
+            window.set_monitor(monitor.as_ref());
+            match (launcher.top_offset, geometry) {
+                (Some(offset), Some(g)) => {
+                    let top = ((f64::from(g.height()) * offset) as i32 - style::SHADOW_MARGIN)
+                        .clamp(0, (g.height() - height - 2 * style::SHADOW_MARGIN).max(0));
+                    window.set_anchor(Edge::Top, true);
+                    window.set_margin(Edge::Top, top);
+                }
+                _ => {
+                    window.set_anchor(Edge::Top, false);
+                    window.set_margin(Edge::Top, 0);
+                }
+            }
+        }
+    }
+}
+
+enum AfterAction {
+    Hide,
+    Refresh,
+    Stay,
+}
+
+/// The launcher size for a monitor: the configured size, made smaller to
+/// fit with a border of free space on small screens.
+pub fn fit_size(width: i32, height: i32, monitor_w: i32, monitor_h: i32) -> (i32, i32) {
+    let max_w = (monitor_w - 48 - 2 * style::SHADOW_MARGIN).max(240);
+    let max_h = (monitor_h * 7 / 10 - 2 * style::SHADOW_MARGIN).max(180);
+    (width.min(max_w), height.min(max_h))
+}
+
+fn find_focused_monitor() -> Option<gdk::Monitor> {
+    let name = hyprland::focused_monitor()?;
+    let display = gdk::Display::default()?;
+    let monitors = display.monitors();
+    (0..monitors.n_items())
+        .filter_map(|i| monitors.item(i).and_downcast::<gdk::Monitor>())
+        .find(|m| m.connector().as_deref() == Some(name.as_str()))
+}
+
+fn scroll_into_view(scroll: &gtk4::ScrolledWindow, list: &gtk4::ListBox, row: &gtk4::ListBoxRow) {
+    let Some(bounds) = row.compute_bounds(list) else {
+        return;
+    };
+    let adj = scroll.vadjustment();
+    let top = f64::from(bounds.y());
+    let bottom = top + f64::from(bounds.height());
+    let padding = 6.0;
+    if top - padding < adj.value() {
+        adj.set_value((top - padding).max(0.0));
+    } else if bottom + padding > adj.value() + adj.page_size() {
+        adj.set_value(bottom + padding - adj.page_size());
+    }
+}
+
+fn key_cap(text: &str) -> gtk4::Label {
+    let label = gtk4::Label::new(Some(text));
+    label.add_css_class("tmploc-key");
+    label
+}
+
+fn build_row(item: &Item, armed: bool) -> gtk4::ListBoxRow {
+    let row_box = gtk4::Box::new(gtk4::Orientation::Horizontal, 12);
+
+    let image = match &item.icon {
+        Icon::Gio(icon) => gtk4::Image::from_gicon(icon),
+        Icon::Named(name) => gtk4::Image::from_icon_name(name),
+    };
+    image.set_pixel_size(28);
+    row_box.append(&image);
+
+    let text = gtk4::Box::new(gtk4::Orientation::Vertical, 1);
+    text.set_hexpand(true);
+    text.set_valign(gtk4::Align::Center);
+
+    let title = gtk4::Label::new(Some(&item.title));
+    title.set_xalign(0.0);
+    title.set_ellipsize(pango::EllipsizeMode::End);
+    title.add_css_class("tmploc-title");
+    if item.category == Category::Calculator {
+        title.add_css_class(if item.actions.is_empty() {
+            "tmploc-calc-error"
+        } else {
+            "tmploc-calc-result"
+        });
+        title.set_selectable(false);
+    }
+    text.append(&title);
+
+    let subtitle_text = if armed {
+        item.confirm.clone().unwrap_or_default()
+    } else {
+        item.subtitle.clone()
+    };
+    if !subtitle_text.is_empty() {
+        let subtitle = gtk4::Label::new(Some(&subtitle_text));
+        subtitle.set_xalign(0.0);
+        subtitle.set_ellipsize(pango::EllipsizeMode::Middle);
+        subtitle.add_css_class("tmploc-subtitle");
+        if armed {
+            subtitle.add_css_class("tmploc-confirm");
+        }
+        text.append(&subtitle);
+    }
+    row_box.append(&text);
+
+    let category = gtk4::Label::new(Some(item.category.label()));
+    category.add_css_class("tmploc-category");
+    category.set_valign(gtk4::Align::Center);
+    row_box.append(&category);
+
+    let row = gtk4::ListBoxRow::new();
+    row.set_child(Some(&row_box));
+    row.set_focusable(false);
+    row
+}
+
+fn build_widgets(app: &gtk4::Application, layer_shell: bool) -> Widgets {
+    let window = gtk4::ApplicationWindow::builder()
+        .application(app)
+        .title("tmploc")
+        .decorated(false)
+        .resizable(false)
+        .build();
+    window.add_css_class("tmploc-window");
+
+    if layer_shell {
+        window.init_layer_shell();
+        window.set_layer(Layer::Overlay);
+        window.set_namespace(Some(LAYER_NAMESPACE));
+        window.set_keyboard_mode(KeyboardMode::Exclusive);
+        window.set_exclusive_zone(-1);
+        tracing::info!("using layer shell");
+    } else {
+        tracing::warn!("using a normal window (layer shell is off or not supported)");
+    }
+
+    let css = gtk4::CssProvider::new();
+    if let Some(display) = gdk::Display::default() {
+        gtk4::style_context_add_provider_for_display(
+            &display,
+            &css,
+            gtk4::STYLE_PROVIDER_PRIORITY_APPLICATION,
+        );
+    }
+
+    let entry = gtk4::Entry::new();
+    entry.set_placeholder_text(Some("Search applications, files, commands…"));
+    entry.set_primary_icon_name(Some("system-search-symbolic"));
+    entry.set_has_frame(false);
+    entry.add_css_class("tmploc-search");
+
+    let divider = gtk4::Box::new(gtk4::Orientation::Horizontal, 0);
+    divider.add_css_class("tmploc-divider");
+
+    let list = gtk4::ListBox::new();
+    list.add_css_class("tmploc-results");
+    list.set_selection_mode(gtk4::SelectionMode::Single);
+    list.set_activate_on_single_click(true);
+    list.set_focusable(false);
+    let empty = gtk4::Label::new(Some("No results"));
+    empty.add_css_class("tmploc-empty");
+    list.set_placeholder(Some(&empty));
+
+    let scroll = gtk4::ScrolledWindow::builder()
+        .hscrollbar_policy(gtk4::PolicyType::Never)
+        .vexpand(true)
+        .child(&list)
+        .build();
+    scroll.add_css_class("tmploc-scroll");
+    scroll.set_focusable(false);
+
+    let status = gtk4::Label::new(None);
+    status.set_xalign(0.0);
+    status.set_hexpand(true);
+    status.set_ellipsize(pango::EllipsizeMode::End);
+
+    let primary_hint = gtk4::Label::new(Some("Open"));
+    primary_hint.add_css_class("tmploc-hint");
+    let actions_hint = gtk4::Label::new(Some("Actions"));
+    actions_hint.add_css_class("tmploc-hint");
+
+    let footer = gtk4::Box::new(gtk4::Orientation::Horizontal, 6);
+    footer.add_css_class("tmploc-footer");
+    footer.append(&status);
+    footer.append(&primary_hint);
+    footer.append(&key_cap("↵"));
+    let spacer = gtk4::Box::new(gtk4::Orientation::Horizontal, 0);
+    spacer.set_width_request(10);
+    footer.append(&spacer);
+    footer.append(&actions_hint);
+    footer.append(&key_cap("Ctrl K"));
+
+    let column = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
+    column.append(&entry);
+    column.append(&divider);
+    column.append(&scroll);
+    column.append(&footer);
+
+    let actions_title = gtk4::Label::new(Some("Actions"));
+    actions_title.set_xalign(0.0);
+    actions_title.add_css_class("tmploc-actions-title");
+    let actions_list = gtk4::ListBox::new();
+    actions_list.set_selection_mode(gtk4::SelectionMode::Single);
+    actions_list.set_focusable(false);
+    let actions_panel = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
+    actions_panel.add_css_class("tmploc-actions");
+    actions_panel.set_halign(gtk4::Align::End);
+    actions_panel.set_valign(gtk4::Align::End);
+    actions_panel.set_width_request(260);
+    actions_panel.append(&actions_title);
+    actions_panel.append(&actions_list);
+    actions_panel.set_visible(false);
+
+    let root = gtk4::Overlay::new();
+    root.add_css_class("tmploc-root");
+    root.set_child(Some(&column));
+    root.add_overlay(&actions_panel);
+    root.set_overflow(gtk4::Overflow::Hidden);
+    root.set_margin_top(style::SHADOW_MARGIN);
+    root.set_margin_bottom(style::SHADOW_MARGIN);
+    root.set_margin_start(style::SHADOW_MARGIN);
+    root.set_margin_end(style::SHADOW_MARGIN);
+    root.set_size_request(680, 440);
+
+    window.set_child(Some(&root));
+
+    Widgets {
+        window,
+        root,
+        entry,
+        list,
+        scroll,
+        status,
+        primary_hint,
+        actions_panel,
+        actions_list,
+        css,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::fit_size;
+
+    #[test]
+    fn size_fits_small_screens() {
+        assert_eq!(fit_size(680, 440, 1280, 832), (680, 440));
+        let (w, h) = fit_size(680, 440, 640, 480);
+        assert!(w <= 640 - 48 && h <= 480);
+        assert_eq!(fit_size(680, 440, 100, 100), (240, 180));
+    }
+}

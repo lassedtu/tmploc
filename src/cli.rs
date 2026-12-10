@@ -1,28 +1,37 @@
 //! Command-line parsing.
-//!
-//! For now `tmploc` only opens the launcher window. The daemon commands
-//! (`toggle`, `hide`, `reload`, `status`) come later.
 
 use std::fmt;
 
+use crate::ipc::Request;
+
 pub const USAGE: &str = "\
-Usage: tmploc [show] [--no-layer-shell]
-       tmploc --help | --version
+Usage: tmploc [COMMAND] [--no-layer-shell]
+
+Commands:
+  toggle    Open the launcher, or close it if it is open (default)
+  show      Open the launcher
+  hide      Close the launcher
+  reload    Read the settings, the theme and the applications again
+  status    Show the status of the daemon
+  quit      Stop the daemon
+  daemon    Run the daemon in the foreground
 
 Options:
-  --no-layer-shell  Open a normal window instead of a layer-shell overlay.
+  --no-layer-shell  Use a normal window instead of a layer-shell overlay.
   -h, --help        Show this help.
-  -V, --version     Show the version.";
+  -V, --version     Show the version.
 
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct ShowOptions {
-    /// Use a normal toplevel window, even if layer shell is available.
-    pub no_layer_shell: bool,
-}
+The commands start the daemon if it does not run.";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Command {
-    Show(ShowOptions),
+    Client {
+        request: Request,
+        no_layer_shell: bool,
+    },
+    Daemon {
+        no_layer_shell: bool,
+    },
     Help,
     Version,
 }
@@ -30,12 +39,14 @@ pub enum Command {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ParseError {
     UnknownArgument(String),
+    TooManyCommands(String),
 }
 
 impl fmt::Display for ParseError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::UnknownArgument(arg) => write!(f, "unknown argument '{arg}'"),
+            Self::TooManyCommands(arg) => write!(f, "only one command is allowed ('{arg}')"),
         }
     }
 }
@@ -48,21 +59,39 @@ where
     I: IntoIterator<Item = S>,
     S: Into<String>,
 {
-    let mut options = ShowOptions::default();
-    let mut saw_command = false;
+    let mut no_layer_shell = false;
+    let mut command: Option<&str> = None;
 
     for arg in args {
         let arg = arg.into();
         match arg.as_str() {
-            "-h" | "--help" => return Ok(Command::Help),
+            "-h" | "--help" | "help" => return Ok(Command::Help),
             "-V" | "--version" => return Ok(Command::Version),
-            "--no-layer-shell" => options.no_layer_shell = true,
-            "show" if !saw_command => saw_command = true,
+            "--no-layer-shell" => no_layer_shell = true,
+            name @ ("daemon" | "toggle" | "show" | "hide" | "reload" | "status" | "quit") => {
+                if command.is_some() {
+                    return Err(ParseError::TooManyCommands(arg));
+                }
+                command = Some(match name {
+                    "daemon" => "daemon",
+                    other => Request::parse(other).map_or("toggle", Request::as_str),
+                });
+            }
             _ => return Err(ParseError::UnknownArgument(arg)),
         }
     }
 
-    Ok(Command::Show(options))
+    Ok(match command {
+        Some("daemon") => Command::Daemon { no_layer_shell },
+        Some(name) => Command::Client {
+            request: Request::parse(name).unwrap_or(Request::Toggle),
+            no_layer_shell,
+        },
+        None => Command::Client {
+            request: Request::Toggle,
+            no_layer_shell,
+        },
+    })
 }
 
 #[cfg(test)]
@@ -73,44 +102,57 @@ mod tests {
         parse(args.iter().copied())
     }
 
-    #[test]
-    fn no_arguments_shows_the_launcher() {
-        assert_eq!(parse_strs(&[]), Ok(Command::Show(ShowOptions::default())));
+    fn client(request: Request) -> Command {
+        Command::Client {
+            request,
+            no_layer_shell: false,
+        }
     }
 
     #[test]
-    fn show_command_is_accepted() {
-        assert_eq!(
-            parse_strs(&["show"]),
-            Ok(Command::Show(ShowOptions::default()))
-        );
+    fn no_arguments_toggles() {
+        assert_eq!(parse_strs(&[]), Ok(client(Request::Toggle)));
     }
 
     #[test]
-    fn no_layer_shell_flag_is_parsed() {
+    fn every_request_is_a_command() {
+        for request in Request::ALL {
+            assert_eq!(parse_strs(&[request.as_str()]), Ok(client(request)));
+        }
+    }
+
+    #[test]
+    fn daemon_and_flag() {
         assert_eq!(
-            parse_strs(&["show", "--no-layer-shell"]),
-            Ok(Command::Show(ShowOptions {
+            parse_strs(&["daemon", "--no-layer-shell"]),
+            Ok(Command::Daemon {
                 no_layer_shell: true
-            }))
+            })
+        );
+        assert_eq!(
+            parse_strs(&["--no-layer-shell", "show"]),
+            Ok(Command::Client {
+                request: Request::Show,
+                no_layer_shell: true
+            })
         );
     }
 
     #[test]
-    fn help_and_version_win_over_other_arguments() {
+    fn help_and_version_win() {
         assert_eq!(parse_strs(&["show", "--help"]), Ok(Command::Help));
         assert_eq!(parse_strs(&["-V"]), Ok(Command::Version));
     }
 
     #[test]
-    fn unknown_arguments_are_rejected() {
+    fn bad_arguments_are_rejected() {
         assert_eq!(
             parse_strs(&["frobnicate"]),
             Err(ParseError::UnknownArgument("frobnicate".into()))
         );
         assert_eq!(
-            parse_strs(&["show", "show"]),
-            Err(ParseError::UnknownArgument("show".into()))
+            parse_strs(&["show", "hide"]),
+            Err(ParseError::TooManyCommands("hide".into()))
         );
     }
 }

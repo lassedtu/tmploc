@@ -1,0 +1,184 @@
+//! The stylesheet. Colors come from `@tl_*` names that [`crate::theme`]
+//! defines, so a theme change only replaces those definitions.
+
+/// Room around the launcher for its shadow, in logical pixels.
+pub const SHADOW_MARGIN: i32 = 20;
+
+pub const BASE_CSS: &str = r"
+window.tmploc-window,
+window.tmploc-window.background {
+  background: transparent;
+}
+
+.tmploc-root {
+  background-color: @tl_glass;
+  color: @tl_foreground;
+  border: 1px solid alpha(@tl_foreground, 0.12);
+  border-radius: 14px;
+  box-shadow: 0 14px 44px @tl_shadow, 0 2px 8px alpha(black, 0.12);
+}
+
+.tmploc-search,
+.tmploc-search:focus,
+.tmploc-search:focus-within {
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  outline: none;
+  min-height: 30px;
+  padding: 14px 18px 13px 18px;
+  font-size: 17px;
+  color: @tl_foreground;
+  caret-color: @tl_accent;
+}
+
+.tmploc-search > text > placeholder {
+  color: @tl_foreground_muted;
+}
+
+.tmploc-search > text > selection {
+  background-color: alpha(@tl_accent, 0.35);
+}
+
+.tmploc-search > image {
+  color: @tl_foreground_muted;
+  margin-right: 4px;
+}
+
+.tmploc-divider {
+  background-color: @tl_border;
+  min-height: 1px;
+}
+
+scrolledwindow.tmploc-scroll {
+  background: transparent;
+}
+
+scrolledwindow.tmploc-scroll scrollbar {
+  background: transparent;
+  border: none;
+}
+
+scrolledwindow.tmploc-scroll scrollbar slider {
+  background-color: alpha(@tl_foreground, 0.18);
+  min-width: 4px;
+  border-radius: 4px;
+}
+
+list.tmploc-results {
+  background: transparent;
+  padding: 6px 7px;
+}
+
+list.tmploc-results > row {
+  border-radius: 9px;
+  padding: 6px 10px;
+  margin: 1px 0;
+  background: transparent;
+  outline: none;
+  color: @tl_foreground;
+}
+
+list.tmploc-results > row:hover {
+  background-color: alpha(@tl_foreground, 0.04);
+}
+
+list.tmploc-results > row:selected {
+  background-color: @tl_selection;
+}
+
+.tmploc-title {
+  font-weight: 500;
+}
+
+.tmploc-subtitle,
+.tmploc-category {
+  color: @tl_foreground_muted;
+  font-size: 0.88em;
+}
+
+.tmploc-category {
+  font-size: 0.82em;
+}
+
+.tmploc-confirm {
+  color: @tl_warning;
+}
+
+.tmploc-calc-result {
+  font-size: 1.35em;
+  font-weight: 600;
+  color: @tl_accent;
+}
+
+.tmploc-calc-error {
+  color: @tl_error;
+}
+
+.tmploc-empty {
+  color: @tl_foreground_muted;
+  padding: 36px;
+}
+
+.tmploc-footer {
+  background-color: @tl_glass_surface;
+  border-top: 1px solid @tl_border;
+  border-radius: 0 0 14px 14px;
+  padding: 7px 12px 7px 16px;
+  font-size: 0.85em;
+  color: @tl_foreground_muted;
+}
+
+.tmploc-status-error {
+  color: @tl_error;
+}
+
+.tmploc-status-ok {
+  color: @tl_success;
+}
+
+.tmploc-hint {
+  color: @tl_foreground;
+}
+
+.tmploc-key {
+  background-color: @tl_surface_elevated;
+  border: 1px solid @tl_border;
+  border-radius: 5px;
+  padding: 0 6px;
+  min-width: 10px;
+  color: @tl_foreground_muted;
+  font-size: 0.92em;
+}
+
+.tmploc-actions {
+  background-color: @tl_glass_elevated;
+  border: 1px solid @tl_border;
+  border-radius: 11px;
+  box-shadow: 0 10px 28px @tl_shadow;
+  padding: 5px;
+  margin: 0 10px 44px 0;
+  color: @tl_foreground;
+}
+
+.tmploc-actions-title {
+  color: @tl_foreground_muted;
+  font-size: 0.8em;
+  padding: 4px 9px 5px 9px;
+}
+
+.tmploc-actions list {
+  background: transparent;
+}
+
+.tmploc-actions list > row {
+  border-radius: 7px;
+  padding: 6px 9px;
+  background: transparent;
+  outline: none;
+}
+
+.tmploc-actions list > row:selected {
+  background-color: @tl_selection;
+}
+";

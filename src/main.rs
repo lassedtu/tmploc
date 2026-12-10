@@ -1,7 +1,18 @@
 //! tmploc: a keyboard-first launcher for Omarchy Linux.
 
+mod actions;
 mod cli;
+mod client;
+mod config;
+mod daemon;
+mod hyprland;
+mod ipc;
 mod logging;
+mod paths;
+mod providers;
+mod search;
+mod storage;
+mod theme;
 mod ui;
 
 use std::process::ExitCode;
@@ -10,7 +21,7 @@ fn main() -> ExitCode {
     let command = match cli::parse(std::env::args().skip(1)) {
         Ok(command) => command,
         Err(error) => {
-            eprintln!("tmploc: {error}");
+            eprintln!("tmploc: {error}\n");
             eprintln!("{}", cli::USAGE);
             return ExitCode::from(2);
         }
@@ -25,9 +36,13 @@ fn main() -> ExitCode {
             println!("tmploc {}", env!("CARGO_PKG_VERSION"));
             ExitCode::SUCCESS
         }
-        cli::Command::Show(options) => {
+        cli::Command::Client {
+            request,
+            no_layer_shell,
+        } => client::run(request, no_layer_shell),
+        cli::Command::Daemon { no_layer_shell } => {
             logging::init();
-            ui::run(&options)
+            daemon::run(no_layer_shell)
         }
     }
 }
