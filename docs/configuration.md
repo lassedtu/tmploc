@@ -6,6 +6,13 @@ optional. If you do not set a value, tmploc uses the default value.
 tmploc reads the file again when you save it. You can also run
 `tmploc reload`.
 
+You can change common settings in the launcher. Run the command
+"tmploc Settings", then select a setting and push Enter. Enter turns a
+setting on or off, or selects the next value. "Reset to Default" in the
+action panel removes the value from the file. tmploc keeps the comments
+and the other values in the file. If the file has an error, correct the
+error first.
+
 If the file has an error, tmploc uses the default values for all
 settings. It shows the error at the bottom of the launcher and in
 `tmploc status`. tmploc ignores names that it does not know.

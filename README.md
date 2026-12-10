@@ -38,6 +38,7 @@ These features are available:
 - Custom commands. A custom command runs a program that you set.
 - System commands: lock, suspend, log out, reboot and shut down.
 - A process manager.
+- A settings view for common settings.
 - Diagnostics: the status of tmploc and a report that you can copy.
 - Currency conversion with the daily rates of the European Central Bank.
 - An updater that examines the signature of each release.

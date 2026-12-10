@@ -65,8 +65,17 @@ const COMMANDS: &[Spec] = &[
         confirm: None,
     },
     Spec {
+        id: "settings-view",
+        title: "tmploc Settings",
+        subtitle: "Change common settings",
+        keywords: &["settings", "preferences", "options", "configure"],
+        icon: "preferences-system",
+        action: Kind::View(View::Settings),
+        confirm: None,
+    },
+    Spec {
         id: "settings",
-        title: "Open tmploc Settings",
+        title: "Open tmploc Settings File",
         subtitle: "Edit ~/.config/tmploc/config.toml",
         keywords: &["config", "preferences", "configure"],
         icon: "preferences-system",

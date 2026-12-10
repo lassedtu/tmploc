@@ -968,6 +968,7 @@ impl Launcher {
                 }
                 View::Emoji => providers::emoji::search(&query, &st.user, EMOJI_RESULTS),
                 View::Snippets => providers::snippets::search(&query, &st.catalog.snippets),
+                View::Settings => providers::settings::items(&query, &st.config),
                 View::Diagnostics => providers::diagnostics::items(
                     &query,
                     diagnostics.as_deref().unwrap_or_default(),
@@ -1179,6 +1180,14 @@ impl Launcher {
                     AfterAction::Hide
                 }),
             ActionKind::RunScript(run) => actions::run_script(run).map(|()| AfterAction::Hide),
+            ActionKind::SetSetting(key, literal) => {
+                providers::settings::write(&paths::config_file(), key, literal.as_deref()).map(
+                    |()| {
+                        self.reload();
+                        AfterAction::Select(self.selected_index().unwrap_or(0))
+                    },
+                )
+            }
             ActionKind::Signal(pid, signal) => {
                 providers::processes::send(*pid, *signal).map(|()| {
                     // Read the list again; the process can take a moment to stop.

@@ -38,6 +38,7 @@ pub enum Category {
     Emoji,
     Clipboard,
     Process,
+    Setting,
 }
 
 impl Category {
@@ -58,6 +59,7 @@ impl Category {
             Self::Emoji => "Emoji",
             Self::Clipboard => "Clipboard",
             Self::Process => "Process",
+            Self::Setting => "Setting",
             Self::Snippet => "Snippet",
             Self::Script => "Script",
             Self::System => "System",
@@ -78,6 +80,7 @@ pub enum View {
     Snippets,
     Processes,
     Diagnostics,
+    Settings,
 }
 
 impl View {
@@ -90,6 +93,7 @@ impl View {
             Self::Snippets => Some("Snippets"),
             Self::Processes => Some("Processes"),
             Self::Diagnostics => Some("Diagnostics"),
+            Self::Settings => Some("Settings"),
         }
     }
 
@@ -101,6 +105,7 @@ impl View {
             Self::Snippets => "Search snippets",
             Self::Processes => "Search processes by name, PID or command",
             Self::Diagnostics => "Search the diagnostics",
+            Self::Settings => "Search settings",
         }
     }
 }
@@ -147,6 +152,8 @@ pub enum ActionKind {
     SetQuery(String),
     /// A window or workspace operation (Hyprland).
     Window(crate::hyprland::Op),
+    /// Writes a setting: the key and a TOML literal (`None`: the default).
+    SetSetting(&'static str, Option<String>),
     /// Sends a signal to a process.
     Signal(u32, crate::providers::processes::Signal),
 }

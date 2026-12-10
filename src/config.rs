@@ -331,7 +331,7 @@ fn default_quicklinks() -> Vec<Quicklink> {
         Quicklink {
             title: "tmploc configuration".into(),
             target: "~/.config/tmploc".into(),
-            aliases: vec!["settings".into()],
+            aliases: vec!["config".into()],
         },
     ]
 }

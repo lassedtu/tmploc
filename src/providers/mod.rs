@@ -15,6 +15,7 @@ pub mod files;
 pub mod processes;
 pub mod quicklinks;
 pub mod scripts;
+pub mod settings;
 pub mod snippets;
 pub mod system;
 pub mod units;
