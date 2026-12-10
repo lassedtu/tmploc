@@ -37,6 +37,7 @@ pub enum Category {
     File,
     Emoji,
     Clipboard,
+    Process,
 }
 
 impl Category {
@@ -56,6 +57,7 @@ impl Category {
             Self::File => "File",
             Self::Emoji => "Emoji",
             Self::Clipboard => "Clipboard",
+            Self::Process => "Process",
             Self::Snippet => "Snippet",
             Self::Script => "Script",
             Self::System => "System",
@@ -74,6 +76,7 @@ pub enum View {
     Emoji,
     Clipboard,
     Snippets,
+    Processes,
 }
 
 impl View {
@@ -84,6 +87,7 @@ impl View {
             Self::Emoji => Some("Emoji"),
             Self::Clipboard => Some("Clipboard"),
             Self::Snippets => Some("Snippets"),
+            Self::Processes => Some("Processes"),
         }
     }
 
@@ -93,6 +97,7 @@ impl View {
             Self::Emoji => "Search emoji by name or :shortcode:",
             Self::Clipboard => "Search the clipboard history",
             Self::Snippets => "Search snippets",
+            Self::Processes => "Search processes by name, PID or command",
         }
     }
 }
@@ -136,6 +141,8 @@ pub enum ActionKind {
     SetQuery(String),
     /// A window or workspace operation (Hyprland).
     Window(crate::hyprland::Op),
+    /// Sends a signal to a process.
+    Signal(u32, crate::providers::processes::Signal),
 }
 
 #[derive(Clone, Debug)]
@@ -144,6 +151,8 @@ pub struct Action {
     /// Shown next to the action, for example "Ctrl+C".
     pub shortcut: Option<&'static str>,
     pub kind: ActionKind,
+    /// If set, the action needs a second Enter. The text tells why.
+    pub confirm: Option<String>,
 }
 
 impl Action {
@@ -152,7 +161,13 @@ impl Action {
             label: label.into(),
             shortcut: None,
             kind,
+            confirm: None,
         }
+    }
+
+    pub fn with_confirm(mut self, message: impl Into<String>) -> Self {
+        self.confirm = Some(message.into());
+        self
     }
 
     pub fn with_shortcut(mut self, shortcut: &'static str) -> Self {

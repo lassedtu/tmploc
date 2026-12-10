@@ -30,6 +30,7 @@ pub const LAYER_NAMESPACE: &str = "tmploc";
 const INDEX_MAX_AGE: Duration = Duration::from_secs(10 * 60);
 const FILE_RESULTS: usize = 30;
 const EMOJI_RESULTS: usize = 240;
+const PROCESS_RESULTS: usize = 200;
 const FILE_SEARCH_DELAY: Duration = Duration::from_millis(60);
 const RELOAD_DELAY: Duration = Duration::from_millis(250);
 
@@ -79,6 +80,8 @@ struct State {
     view: View,
     /// The clipboard history, read when the clipboard view opens.
     clips: Vec<storage::Clip>,
+    /// The process list, read when the processes view opens.
+    processes: Vec<providers::processes::Process>,
     watcher: Option<crate::clipboard::Watcher>,
 }
 
@@ -144,6 +147,7 @@ impl Launcher {
                 accent: String::new(),
                 view: View::Main,
                 clips: Vec::new(),
+                processes: Vec::new(),
                 watcher: None,
             }),
             layer_shell,
@@ -568,6 +572,9 @@ impl Launcher {
         if view == View::Clipboard {
             self.load_clips();
         }
+        if view == View::Processes {
+            self.state.borrow_mut().processes = providers::processes::list();
+        }
         match view.label() {
             Some(label) => {
                 self.w.view_label.set_text(label);
@@ -604,6 +611,9 @@ impl Launcher {
                 View::Main => st.catalog.search(&query, &st.config, &st.user),
                 View::Emoji => providers::emoji::search(&query, &st.user, EMOJI_RESULTS),
                 View::Snippets => providers::snippets::search(&query, &st.catalog.snippets),
+                View::Processes => {
+                    providers::processes::search(&query, &st.processes, PROCESS_RESULTS)
+                }
                 View::Clipboard => providers::clipboard::search(
                     &query,
                     &st.clips,
@@ -732,10 +742,10 @@ impl Launcher {
         let Some(item) = self.selected_item() else {
             return;
         };
-        if item.primary().is_none() {
+        let Some(primary) = item.primary() else {
             return;
-        }
-        if let Some(confirm) = &item.confirm {
+        };
+        if let Some(confirm) = item.confirm.as_ref().or(primary.confirm.as_ref()) {
             let armed = self.state.borrow().armed.as_deref() == Some(item.id.as_str());
             if !armed {
                 let index = self.selected_index().unwrap_or(0);
@@ -745,7 +755,27 @@ impl Launcher {
                 return;
             }
         }
+        self.state.borrow_mut().armed = None;
         self.run_action(&item, 0);
+    }
+
+    /// Runs a secondary action. An action with a confirmation needs a
+    /// second Enter on the same action.
+    fn confirm_then_run(self: &Rc<Self>, item: &Item, index: usize) {
+        let Some(action) = item.actions.get(index) else {
+            return;
+        };
+        if let Some(confirm) = &action.confirm {
+            let key = format!("{}#{index}", item.id);
+            let armed = self.state.borrow().armed.as_deref() == Some(key.as_str());
+            if !armed {
+                self.state.borrow_mut().armed = Some(key);
+                self.set_message(confirm.clone(), false);
+                return;
+            }
+        }
+        self.state.borrow_mut().armed = None;
+        self.run_action(item, index);
     }
 
     fn run_action(self: &Rc<Self>, item: &Item, index: usize) {
@@ -787,6 +817,24 @@ impl Launcher {
                     AfterAction::Hide
                 }),
             ActionKind::RunScript(run) => actions::run_script(run).map(|()| AfterAction::Hide),
+            ActionKind::Signal(pid, signal) => {
+                providers::processes::send(*pid, *signal).map(|()| {
+                    // Read the list again; the process can take a moment to stop.
+                    let this = Rc::clone(self);
+                    glib::timeout_add_local_once(
+                        std::time::Duration::from_millis(300),
+                        move || {
+                            if this.state.borrow().view == View::Processes {
+                                this.state.borrow_mut().processes = providers::processes::list();
+                                let selected = this.selected_index().unwrap_or(0);
+                                this.refresh_results();
+                                this.select(selected.min(this.result_count().saturating_sub(1)));
+                            }
+                        },
+                    );
+                    AfterAction::Stay
+                })
+            }
             ActionKind::Window(op) => {
                 // Hide first, so that the launcher does not keep the
                 // keyboard focus from the window.
@@ -1083,7 +1131,7 @@ impl Launcher {
             self.close_actions();
             self.activate_selected();
         } else {
-            self.run_action(&item, index);
+            self.confirm_then_run(&item, index);
         }
     }
 
@@ -1099,7 +1147,7 @@ impl Launcher {
         else {
             return false;
         };
-        self.run_action(&item, index);
+        self.confirm_then_run(&item, index);
         true
     }
 
@@ -1449,7 +1497,10 @@ fn build_row(
     text.append(&title);
 
     let subtitle_text = if armed {
-        item.confirm.clone().unwrap_or_default()
+        item.confirm
+            .clone()
+            .or_else(|| item.primary().and_then(|a| a.confirm.clone()))
+            .unwrap_or_default()
     } else {
         item.subtitle.clone()
     };

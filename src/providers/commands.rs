@@ -47,6 +47,15 @@ const COMMANDS: &[Spec] = &[
         confirm: None,
     },
     Spec {
+        id: "processes",
+        title: "Manage Processes",
+        subtitle: "Find a running program and stop it",
+        keywords: &["process", "kill", "task manager", "quit", "pid"],
+        icon: "utilities-system-monitor",
+        action: Kind::View(View::Processes),
+        confirm: None,
+    },
+    Spec {
         id: "settings",
         title: "Open tmploc Settings",
         subtitle: "Edit ~/.config/tmploc/config.toml",

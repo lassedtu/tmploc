@@ -10,6 +10,7 @@ pub mod clipboard;
 pub mod commands;
 pub mod emoji;
 pub mod files;
+pub mod processes;
 pub mod quicklinks;
 pub mod scripts;
 pub mod snippets;

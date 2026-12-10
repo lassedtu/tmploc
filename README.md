@@ -37,6 +37,7 @@ These features are available:
 - Snippets. A snippet is a text that you use frequently.
 - Custom commands. A custom command runs a program that you set.
 - System commands: lock, suspend, log out, reboot and shut down.
+- A process manager.
 - Window management on Hyprland: find, focus, move, float and close
   windows, and go to a workspace.
 - Quicklinks. A quicklink is a shortcut to a web address or to a local
@@ -199,6 +200,11 @@ items, your quicklinks and the tmploc commands.
   window to a different workspace, make it float or fill the screen, or
   close it. If an application has an open window, Ctrl + Enter goes to
   that window. Enter starts the application again.
+- **Processes:** Run the command "Manage Processes". The list shows
+  your processes, the largest first. Type a name, a PID or a part of
+  the command. Enter asks the process to stop. The process can save
+  its work first. "Force Quit Process" in the action panel stops the
+  process immediately. Both actions need a second Enter.
 - **Workspaces:** Type `workspace` and a number, for example
   `workspace 3`. Only workspaces that have windows show.
 
