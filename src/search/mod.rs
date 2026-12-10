@@ -88,6 +88,7 @@ pub enum View {
     Diagnostics,
     Settings,
     Notes,
+    System,
 }
 
 impl View {
@@ -102,6 +103,7 @@ impl View {
             Self::Diagnostics => Some("Diagnostics"),
             Self::Settings => Some("Settings"),
             Self::Notes => Some("Notes"),
+            Self::System => Some("System"),
         }
     }
 
@@ -115,6 +117,7 @@ impl View {
             Self::Diagnostics => "Search the diagnostics",
             Self::Settings => "Search settings",
             Self::Notes => "Search notes, or type a new note",
+            Self::System => "Search system information",
         }
     }
 }

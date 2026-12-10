@@ -40,6 +40,8 @@ These features are available:
 - Custom commands. A custom command runs a program that you set.
 - System commands: lock, suspend, log out, reboot and shut down.
 - A process manager.
+- System information: CPU, memory, disk, network, battery and
+  temperature.
 - A settings view for common settings.
 - Diagnostics: the status of tmploc and a report that you can copy.
 - Color tools: convert HEX, RGB and HSL, and pick a color from the
@@ -261,6 +263,10 @@ items, your quicklinks and the tmploc commands.
   window to a different workspace, make it float or fill the screen, or
   close it. If an application has an open window, Ctrl + Enter goes to
   that window. Enter starts the application again.
+- **System information:** Run the command "System Information". The
+  view shows CPU use, memory, swap, disk use, network speed, battery,
+  temperature and uptime. On computers with an AMD GPU, it also shows
+  GPU use. The values change each two seconds. Enter copies a line.
 - **Processes:** Run the command "Manage Processes". The list shows
   your processes, the largest first. Type a name, a PID or a part of
   the command. Enter asks the process to stop. The process can save

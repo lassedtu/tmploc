@@ -92,6 +92,17 @@ const COMMANDS: &[Spec] = &[
         confirm: None,
     },
     Spec {
+        id: "sysinfo",
+        title: "System Information",
+        subtitle: "CPU, memory, disk, network, battery and temperature",
+        keywords: &[
+            "monitor", "cpu", "memory", "ram", "disk", "battery", "network", "stats",
+        ],
+        icon: "utilities-system-monitor",
+        action: Kind::View(View::System),
+        confirm: None,
+    },
+    Spec {
         id: "processes",
         title: "Manage Processes",
         subtitle: "Find a running program and stop it",

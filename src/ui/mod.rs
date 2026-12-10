@@ -80,6 +80,10 @@ struct State {
     view: View,
     /// The clipboard history, read when the clipboard view opens.
     clips: Vec<storage::Clip>,
+    sampler: providers::sysinfo::Sampler,
+    sys_lines: Vec<providers::sysinfo::Line>,
+    /// Reads system information again while the system view is open.
+    sys_source: Option<glib::SourceId>,
     /// The notes, read when the notes view opens.
     notes: Vec<providers::notes::Note>,
     /// The process list, read when the processes view opens.
@@ -160,6 +164,9 @@ impl Launcher {
                 clips: Vec::new(),
                 processes: Vec::new(),
                 notes: Vec::new(),
+                sampler: providers::sysinfo::Sampler::default(),
+                sys_lines: Vec::new(),
+                sys_source: None,
                 update: crate::update::Saved::load(),
                 update_checking: false,
                 timer: crate::pomodoro::Timer::Idle,
@@ -528,6 +535,39 @@ impl Launcher {
                 Ok(AfterAction::Stay)
             }
         }
+    }
+
+    // ---- system information ---------------------------------------------
+
+    fn start_system_sampling(self: &Rc<Self>) {
+        {
+            let mut st = self.state.borrow_mut();
+            st.sampler = providers::sysinfo::Sampler::default();
+            st.sys_lines = st.sampler.sample();
+        }
+        // The first CPU and network values need a second sample.
+        let weak = Rc::downgrade(self);
+        let source = glib::timeout_add_local(std::time::Duration::from_secs(2), move || {
+            let Some(this) = weak.upgrade() else {
+                return glib::ControlFlow::Break;
+            };
+            if this.state.borrow().view != View::System || !this.w.window.is_visible() {
+                this.state.borrow_mut().sys_source = None;
+                return glib::ControlFlow::Break;
+            }
+            {
+                let mut st = this.state.borrow_mut();
+                st.sys_lines = st.sampler.sample();
+            }
+            // Do not change the list while the action panel is open.
+            if !this.w.actions_panel.is_visible() {
+                let selected = this.selected_index().unwrap_or(0);
+                this.refresh_results();
+                this.select(selected.min(this.result_count().saturating_sub(1)));
+            }
+            glib::ControlFlow::Continue
+        });
+        self.state.borrow_mut().sys_source = Some(source);
     }
 
     // ---- timer ----------------------------------------------------------
@@ -1003,6 +1043,12 @@ impl Launcher {
         if view == View::Clipboard {
             self.load_clips();
         }
+        if let Some(source) = self.state.borrow_mut().sys_source.take() {
+            source.remove();
+        }
+        if view == View::System {
+            self.start_system_sampling();
+        }
         if view == View::Notes {
             self.state.borrow_mut().notes = providers::notes::load(&providers::notes::dir());
         }
@@ -1061,6 +1107,7 @@ impl Launcher {
                 View::Snippets => providers::snippets::search(&query, &st.catalog.snippets),
                 View::Settings => providers::settings::items(&query, &st.config),
                 View::Notes => providers::notes::search(&query, &st.notes, storage::now()),
+                View::System => providers::sysinfo::items(&query, &st.sys_lines),
                 View::Diagnostics => providers::diagnostics::items(
                     &query,
                     diagnostics.as_deref().unwrap_or_default(),

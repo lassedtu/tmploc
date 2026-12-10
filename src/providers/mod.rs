@@ -19,6 +19,7 @@ pub mod quicklinks;
 pub mod scripts;
 pub mod settings;
 pub mod snippets;
+pub mod sysinfo;
 pub mod system;
 pub mod units;
 pub mod windows;
