@@ -23,6 +23,7 @@ pub struct Config {
     pub updates: UpdatesConfig,
     pub currency: CurrencyConfig,
     pub pomodoro: PomodoroConfig,
+    pub web_search: WebSearchConfig,
     pub snippets: Vec<Snippet>,
     /// User-defined commands. In the file, each is a `[[commands]]` table.
     #[serde(rename = "commands")]
@@ -45,6 +46,7 @@ impl Default for Config {
             updates: UpdatesConfig::default(),
             currency: CurrencyConfig::default(),
             pomodoro: PomodoroConfig::default(),
+            web_search: WebSearchConfig::default(),
             snippets: Vec::new(),
             scripts: Vec::new(),
             aliases: BTreeMap::new(),
@@ -99,6 +101,8 @@ pub struct ProvidersConfig {
     pub ssh: bool,
     /// Developer utilities: uuid, base64, sha256, url, Unix time.
     pub developer: bool,
+    /// A "Search the web" result at the end of the results.
+    pub web: bool,
 }
 
 impl Default for ProvidersConfig {
@@ -116,6 +120,7 @@ impl Default for ProvidersConfig {
             color: true,
             ssh: true,
             developer: true,
+            web: true,
         }
     }
 }
@@ -249,6 +254,22 @@ pub struct CurrencyConfig {
     /// The currency for queries without a target, for example "DKK".
     /// Empty: the currency of the locale.
     pub default: String,
+}
+
+#[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
+#[serde(default)]
+pub struct WebSearchConfig {
+    /// An engine name (duckduckgo, google, ...) or an https URL with
+    /// {query}.
+    pub engine: String,
+}
+
+impl Default for WebSearchConfig {
+    fn default() -> Self {
+        Self {
+            engine: "duckduckgo".into(),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
@@ -443,6 +464,12 @@ fn validate(config: &Config) -> Result<(), String> {
             "currency.default: '{default}' is not a known currency"
         ));
     }
+    if crate::providers::web::engine(&config.web_search.engine).is_none() {
+        return Err(format!(
+            "web_search.engine: '{}' is not a known engine or an https URL with {{query}}",
+            config.web_search.engine
+        ));
+    }
     if !(1..=240).contains(&config.pomodoro.focus_minutes)
         || !(1..=240).contains(&config.pomodoro.break_minutes)
     {
@@ -520,6 +547,7 @@ pub const TEMPLATE: &str = r##"# tmploc configuration.
 # color = true              # Color conversion for queries such as #ff8800.
 # ssh = true                # The hosts in ~/.ssh/config.
 # developer = true          # uuid, base64, sha256, url and Unix time.
+# web = true                # A "Search the web" result at the end.
 
 # [search]
 # use_history = true
@@ -548,6 +576,10 @@ pub const TEMPLATE: &str = r##"# tmploc configuration.
 
 # [currency]
 # default = ""             # For example "DKK". Empty: from the locale.
+
+# [web_search]
+# engine = "duckduckgo"    # google, bing, brave, startpage, kagi, ecosia,
+#                          # or "https://example.org/search?q={query}"
 
 # [pomodoro]
 # focus_minutes = 25

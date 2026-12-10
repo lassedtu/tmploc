@@ -49,6 +49,7 @@ These features are available:
 - Currency conversion with the daily rates of the European Central Bank.
 - An updater that examines the signature of each release.
 - SSH shortcuts for the hosts in `~/.ssh/config`.
+- Web search with a search engine that you select.
 - Developer utilities: UUID, Base64, SHA hashes, URL encoding, Unix
   time and JSON.
 - Window management on Hyprland: find, focus, move, float and close
@@ -261,6 +262,10 @@ items, your quicklinks and the tmploc commands.
   Enter to open a terminal with `ssh` and the alias. Ctrl + C copies the
   command. tmploc also reads the files of `Include` lines. Host
   patterns, for example `Host *`, do not show.
+- **Web search:** The last result for each query is "Search DuckDuckGo
+  for ...". Push Enter on it to open the search in the browser. tmploc
+  sends nothing to the search engine before you push Enter. You can
+  select a different search engine in the settings.
 - **Developer utilities:** Type one of these words and a text. Enter
   copies the result.
 
@@ -373,7 +378,9 @@ tmploc uses the network only for these two functions:
   not contain your query. To stop it, set `currency = false` in the
   `[providers]` section of the settings.
 
-These requests send no data about you.
+These requests send no data about you. When you push Enter on the web
+search result, your browser opens the search engine with your query.
+tmploc itself does not send it.
 
 tmploc uses these locations:
 

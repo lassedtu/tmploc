@@ -1012,6 +1012,12 @@ impl Launcher {
             let user = st.user.clone();
             let known: std::collections::HashSet<String> =
                 st.results.iter().map(|i| i.id.clone()).collect();
+            // The web search result stays the last result.
+            let web = st
+                .results
+                .last()
+                .is_some_and(|i| i.category == crate::search::Category::Web);
+            let web = if web { st.results.pop() } else { None };
             for hit in hits {
                 if st.results.len() >= max {
                     break;
@@ -1024,6 +1030,7 @@ impl Launcher {
                 crate::search::add_user_actions(&mut item, &user);
                 st.results.push(item);
             }
+            st.results.extend(web);
         }
         // New rows go after the current ones, so the selection stays.
         self.render(selected.unwrap_or(0));
@@ -1125,6 +1132,11 @@ impl Launcher {
             };
             if view == View::Main {
                 results.truncate(st.config.launcher.max_results);
+                if st.config.providers.web
+                    && let Some(item) = providers::web::item(&query, &st.config.web_search.engine)
+                {
+                    results.push(item);
+                }
             }
             st.results = results;
             let search_files = view == View::Main

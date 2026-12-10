@@ -24,6 +24,7 @@ pub mod ssh;
 pub mod sysinfo;
 pub mod system;
 pub mod units;
+pub mod web;
 pub mod windows;
 
 use std::path::Path;

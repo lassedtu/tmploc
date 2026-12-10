@@ -51,6 +51,7 @@ currency = true    # Currency conversion. Downloads exchange rates.
 color = true       # Color conversion for queries such as #ff8800.
 ssh = true         # The hosts in ~/.ssh/config.
 developer = true   # uuid, base64, sha256, url and Unix time.
+web = true         # A "Search the web" result at the end of the results.
 ```
 
 ## 3. Search
@@ -288,7 +289,24 @@ The exchange rates are the reference rates of the European Central
 Bank. The bank publishes them one time each working day, so they are
 not live market rates.
 
-## 12. Pomodoro timer
+## 12. Web search
+
+```toml
+[web_search]
+engine = "duckduckgo"
+```
+
+The engine is one of `duckduckgo`, `google`, `bing`, `brave`,
+`startpage`, `kagi` and `ecosia`. You can also use the URL of a
+different search engine. The URL must start with `https://` and must
+contain `{query}`. tmploc puts the encoded query there. Example:
+
+```toml
+[web_search]
+engine = "https://search.example.org/search?q={query}"
+```
+
+## 13. Pomodoro timer
 
 ```toml
 [pomodoro]
@@ -299,7 +317,7 @@ notify = true        # Show a notification when a timer starts and ends.
 
 The timer is in the daemon. If the daemon stops, the timer stops.
 
-## 13. Updates
+## 14. Updates
 
 tmploc looks for a new release one time each day. It does this in the
 background. If a new release is available, the empty launcher shows

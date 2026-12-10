@@ -198,6 +198,28 @@ const SPECS: &[Spec] = &[
         get: |c| b(c.providers.developer),
     },
     Spec {
+        key: "providers.web",
+        title: "Web search",
+        description: "Show a \"Search the web\" result at the end of the results",
+        kind: Kind::Bool,
+        get: |c| b(c.providers.web),
+    },
+    Spec {
+        key: "web_search.engine",
+        title: "Search engine",
+        description: "The search engine of the web search result",
+        kind: Kind::Choice(&[
+            "\"duckduckgo\"",
+            "\"google\"",
+            "\"bing\"",
+            "\"brave\"",
+            "\"startpage\"",
+            "\"kagi\"",
+            "\"ecosia\"",
+        ]),
+        get: |c| s(&c.web_search.engine),
+    },
+    Spec {
         key: "clipboard.enabled",
         title: "Clipboard history",
         description: "Keep a history of the text that you copy",
