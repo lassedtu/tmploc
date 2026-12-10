@@ -70,6 +70,7 @@ pub struct ProvidersConfig {
     pub applications: bool,
     pub commands: bool,
     pub calculator: bool,
+    pub conversion: bool,
     pub quicklinks: bool,
     pub files: bool,
 }
@@ -80,6 +81,7 @@ impl Default for ProvidersConfig {
             applications: true,
             commands: true,
             calculator: true,
+            conversion: true,
             quicklinks: true,
             files: true,
         }
@@ -294,6 +296,7 @@ pub const TEMPLATE: &str = r##"# tmploc configuration.
 # applications = true
 # commands = true
 # calculator = true
+# conversion = true
 # quicklinks = true
 # files = true
 

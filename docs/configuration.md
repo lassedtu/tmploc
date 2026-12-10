@@ -35,6 +35,7 @@ off.
 applications = true
 commands = true
 calculator = true
+conversion = true
 quicklinks = true
 files = true
 ```

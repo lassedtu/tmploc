@@ -18,7 +18,7 @@ use gtk4_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
 use crate::config::{self, Config};
 use crate::ipc::{Reply, Request};
 use crate::providers::{self, Catalog, files};
-use crate::search::{ActionKind, Builtin, Category, Icon, Item};
+use crate::search::{ActionKind, Builtin, Icon, Item};
 use crate::storage::{self, Storage, Usage, UserData};
 use crate::{actions, hyprland, paths, theme};
 
@@ -527,7 +527,7 @@ impl Launcher {
         let query = crate::search::rank::Query::new(&self.w.entry.text());
         for item in &st.results {
             let armed = st.armed.as_deref() == Some(item.id.as_str());
-            let highlight = if item.category == Category::Calculator {
+            let highlight = if item.category.is_answer() {
                 Vec::new()
             } else {
                 query.indices(&item.title)
@@ -1234,7 +1234,7 @@ fn build_row(item: &Item, armed: bool, highlight: &[usize], accent: &str) -> gtk
     title.set_xalign(0.0);
     title.set_ellipsize(pango::EllipsizeMode::End);
     title.add_css_class("tmploc-title");
-    if item.category == Category::Calculator {
+    if item.category.is_answer() {
         title.add_css_class(if item.actions.is_empty() {
             "tmploc-calc-error"
         } else {

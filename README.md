@@ -29,6 +29,7 @@ These features are available:
   text is not exact.
 - Search for files and directories in the locations that you set.
 - A calculator in the search field.
+- Unit conversion in the search field.
 - Quicklinks. A quicklink is a shortcut to a web address or to a local
   path.
 - Search for built-in tmploc commands.
@@ -140,6 +141,11 @@ items, your quicklinks and the tmploc commands.
   name.
 - **Calculator:** Type a calculation, for example `2 + 3 * 4` or
   `sqrt(2)`. Push Enter to copy the result.
+- **Unit conversion:** Type a value, a unit and a target unit, for
+  example `10 km to mi` or `72f in c`. If you do not type a target
+  unit, tmploc uses a usual one, for example `5 kg` gives pounds.
+  tmploc knows units of length, mass, volume, time, data, speed, area
+  and temperature.
 - **Files:** Type two or more letters of a file name. To search the
   full path, type a `/` in the query, for example `docs/report`.
 - **Quicklinks:** Type the title or an alias of the quicklink.

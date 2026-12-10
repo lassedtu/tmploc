@@ -9,6 +9,7 @@ pub mod calculator;
 pub mod commands;
 pub mod files;
 pub mod quicklinks;
+pub mod units;
 
 use std::path::Path;
 
@@ -77,6 +78,12 @@ impl Catalog {
             && let Some(mut item) = calculator_item(query)
         {
             item.section = "Calculator";
+            results.push(item);
+        }
+        if config.providers.conversion
+            && let Some(mut item) = conversion_item(query)
+        {
+            item.section = "Conversion";
             results.push(item);
         }
 
@@ -189,6 +196,28 @@ pub fn calculator_item(query: &str) -> Option<Item> {
         category: Category::Calculator,
         keywords: Vec::new(),
         actions,
+        track_usage: false,
+        confirm: None,
+        sensitive: false,
+        section: "",
+    })
+}
+
+pub fn conversion_item(query: &str) -> Option<Item> {
+    let conversion = units::parse(query)?;
+    let result = conversion.result_text();
+    let number = units::format_number(conversion.result);
+    Some(Item {
+        id: "conversion".into(),
+        title: result.clone(),
+        subtitle: format!("{} =", conversion.input_text()),
+        icon: Icon::Named("accessories-calculator"),
+        category: Category::Conversion,
+        keywords: Vec::new(),
+        actions: vec![
+            Action::new("Copy Result", ActionKind::Copy(result)),
+            Action::new("Copy Number", ActionKind::Copy(number)),
+        ],
         track_usage: false,
         confirm: None,
         sensitive: false,

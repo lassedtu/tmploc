@@ -21,6 +21,7 @@ pub enum Icon {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Category {
     Calculator,
+    Conversion,
     Application,
     Quicklink,
     Command,
@@ -29,9 +30,15 @@ pub enum Category {
 }
 
 impl Category {
+    /// Calculator and conversion results show a large result title.
+    pub fn is_answer(self) -> bool {
+        matches!(self, Self::Calculator | Self::Conversion)
+    }
+
     pub fn label(self) -> &'static str {
         match self {
             Self::Calculator => "Calculator",
+            Self::Conversion => "Conversion",
             Self::Application => "Application",
             Self::Quicklink => "Quicklink",
             Self::Command => "Command",
