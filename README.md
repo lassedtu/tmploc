@@ -37,6 +37,8 @@ These features are available:
 - Snippets. A snippet is a text that you use frequently.
 - Custom commands. A custom command runs a program that you set.
 - System commands: lock, suspend, log out, reboot and shut down.
+- Window management on Hyprland: find, focus, move, float and close
+  windows, and go to a workspace.
 - Quicklinks. A quicklink is a shortcut to a web address or to a local
   path.
 - Search for built-in tmploc commands.
@@ -65,8 +67,7 @@ These features are available:
 The colors in the screenshots come from my Omarchy theme. tmploc uses
 the colors of your theme.
 
-Later versions will add more features. Examples are window management
-and an updater.
+Later versions will add more features. An example is an updater.
 
 ## 4. Requirements
 
@@ -150,6 +151,7 @@ items, your quicklinks and the tmploc commands.
 | Ctrl + P, Ctrl + N     | Selects the previous or the next result.      |
 | Page Up, Page Down     | Moves the selection by six results.           |
 | Enter                  | Does the primary action.                      |
+| Ctrl + Enter           | Goes to the open window of the application.   |
 | Ctrl + K, Tab          | Opens or closes the action panel.             |
 | Ctrl + C               | Copies the path or the link of the result.    |
 | Ctrl + Shift + F       | Adds the result to the favorites, or removes it. |
@@ -190,6 +192,14 @@ items, your quicklinks and the tmploc commands.
 - **System commands:** Type `lock`, `suspend`, `log out`, `reboot` or
   `shut down`. On Omarchy, tmploc uses the Omarchy scripts. On other
   systems, it uses `systemctl` and `loginctl`.
+
+- **Windows:** Type a part of the window title or the application
+  name. Push Enter to go to the window. The action panel can move the
+  window to a different workspace, make it float or fill the screen, or
+  close it. If an application has an open window, Ctrl + Enter goes to
+  that window. Enter starts the application again.
+- **Workspaces:** Type `workspace` and a number, for example
+  `workspace 3`. Only workspaces that have windows show.
 
 > **CAUTION:** "Log Out", "Reboot" and "Shut Down" close all
 > applications. Unsaved work can be lost. These commands need a second

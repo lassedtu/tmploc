@@ -26,11 +26,13 @@ pub enum Category {
     Calculator,
     Conversion,
     Application,
+    Window,
     Quicklink,
     Script,
     Snippet,
     System,
     Command,
+    Workspace,
     Folder,
     File,
     Emoji,
@@ -57,6 +59,8 @@ impl Category {
             Self::Snippet => "Snippet",
             Self::Script => "Script",
             Self::System => "System",
+            Self::Window => "Window",
+            Self::Workspace => "Workspace",
         }
     }
 }
@@ -128,6 +132,8 @@ pub enum ActionKind {
     RunScript(crate::providers::scripts::Run),
     /// Puts this text in the search field.
     SetQuery(String),
+    /// A window or workspace operation (Hyprland).
+    Window(crate::hyprland::Op),
 }
 
 #[derive(Clone, Debug)]

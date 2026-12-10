@@ -221,6 +221,8 @@ impl Launcher {
         self.close_actions();
         {
             let mut st = self.state.borrow_mut();
+            let st = &mut *st;
+            st.catalog.refresh_windows(&st.config);
             st.armed = None;
             st.message = st
                 .config_error
@@ -781,6 +783,19 @@ impl Launcher {
                     AfterAction::Hide
                 }),
             ActionKind::RunScript(run) => actions::run_script(run).map(|()| AfterAction::Hide),
+            ActionKind::Window(op) => {
+                // Hide first, so that the launcher does not keep the
+                // keyboard focus from the window.
+                self.hide();
+                let op = op.clone();
+                glib::idle_add_local_once(move || {
+                    if let Err(e) = crate::hyprland::run(&op) {
+                        tracing::warn!("{e}");
+                        actions::notify("tmploc", &e, true);
+                    }
+                });
+                Ok(AfterAction::Hide)
+            }
             ActionKind::SetQuery(text) => {
                 self.close_actions();
                 self.w.entry.set_text(text);
@@ -1196,6 +1211,10 @@ impl Launcher {
             }
             Key::Page_Down => {
                 self.move_selection(6);
+                true
+            }
+            Key::Return | Key::KP_Enter | Key::ISO_Enter if ctrl && !panel => {
+                self.run_shortcut("Ctrl+Enter");
                 true
             }
             Key::Return | Key::KP_Enter | Key::ISO_Enter => {

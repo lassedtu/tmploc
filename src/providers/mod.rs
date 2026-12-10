@@ -15,6 +15,7 @@ pub mod scripts;
 pub mod snippets;
 pub mod system;
 pub mod units;
+pub mod windows;
 
 use std::path::Path;
 
@@ -26,6 +27,8 @@ use crate::search::rank::{self, Query};
 use crate::search::{self, Action, ActionKind, Category, Icon, Item};
 use crate::storage::UserData;
 
+const SWITCH_LABEL: &str = "Switch to Open Window";
+
 #[derive(Default)]
 pub struct Catalog {
     pub apps: Vec<Item>,
@@ -34,6 +37,8 @@ pub struct Catalog {
     pub snippets: Vec<Item>,
     pub scripts: Vec<Item>,
     pub system: Vec<Item>,
+    /// Open windows and workspaces. Read again each time the launcher opens.
+    pub windows: Vec<Item>,
     script_configs: Vec<crate::config::Script>,
 }
 
@@ -64,6 +69,7 @@ impl Catalog {
             } else {
                 Vec::new()
             },
+            windows: Vec::new(),
             script_configs: config.scripts.clone(),
         }
     }
@@ -71,6 +77,7 @@ impl Catalog {
     fn all(&self) -> impl Iterator<Item = &Item> {
         self.apps
             .iter()
+            .chain(&self.windows)
             .chain(&self.quicklinks)
             .chain(&self.scripts)
             .chain(&self.snippets)
@@ -80,6 +87,30 @@ impl Catalog {
 
     /// Finds an item by its id. File ids are built on demand, if the file
     /// still exists.
+    /// Reads the open windows and workspaces again.
+    ///
+    /// An application with an open window gets a "Switch to Open Window"
+    /// action.
+    pub fn refresh_windows(&mut self, config: &Config) {
+        let loaded = if config.providers.windows {
+            windows::load(&self.apps)
+        } else {
+            windows::Loaded::default()
+        };
+        self.windows = loaded.items;
+        for app in &mut self.apps {
+            app.actions.retain(|a| a.label != SWITCH_LABEL);
+            if let Some((_, address)) = loaded.open_apps.iter().find(|(id, _)| *id == app.id) {
+                let action = Action::new(
+                    SWITCH_LABEL,
+                    ActionKind::Window(crate::hyprland::Op::FocusWindow(address.clone())),
+                )
+                .with_shortcut("Ctrl+Enter");
+                app.actions.insert(1.min(app.actions.len()), action);
+            }
+        }
+    }
+
     pub fn find(&self, id: &str) -> Option<Item> {
         if let Some(path) = id.strip_prefix("file:") {
             let path = Path::new(path);
