@@ -31,6 +31,8 @@ pub enum Category {
     File,
     Emoji,
     Clipboard,
+    Snippet,
+    Script,
 }
 
 impl Category {
@@ -50,6 +52,8 @@ impl Category {
             Self::File => "File",
             Self::Emoji => "Emoji",
             Self::Clipboard => "Clipboard",
+            Self::Snippet => "Snippet",
+            Self::Script => "Script",
         }
     }
 }
@@ -62,6 +66,7 @@ pub enum View {
     Main,
     Emoji,
     Clipboard,
+    Snippets,
 }
 
 impl View {
@@ -71,6 +76,7 @@ impl View {
             Self::Main => None,
             Self::Emoji => Some("Emoji"),
             Self::Clipboard => Some("Clipboard"),
+            Self::Snippets => Some("Snippets"),
         }
     }
 
@@ -79,6 +85,7 @@ impl View {
             Self::Main => "Search applications, files, commands…",
             Self::Emoji => "Search emoji by name or :shortcode:",
             Self::Clipboard => "Search the clipboard history",
+            Self::Snippets => "Search snippets",
         }
     }
 }
@@ -113,6 +120,11 @@ pub enum ActionKind {
     MoveFavorite(String, i64),
     /// Deletes one clipboard history entry.
     DeleteClip(String),
+    /// Copies a snippet after its placeholders are filled in.
+    CopySnippet(String),
+    RunScript(crate::providers::scripts::Run),
+    /// Puts this text in the search field.
+    SetQuery(String),
 }
 
 #[derive(Clone, Debug)]

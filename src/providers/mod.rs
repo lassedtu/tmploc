@@ -11,6 +11,8 @@ pub mod commands;
 pub mod emoji;
 pub mod files;
 pub mod quicklinks;
+pub mod scripts;
+pub mod snippets;
 pub mod units;
 
 use std::path::Path;
@@ -28,6 +30,9 @@ pub struct Catalog {
     pub apps: Vec<Item>,
     pub commands: Vec<Item>,
     pub quicklinks: Vec<Item>,
+    pub snippets: Vec<Item>,
+    pub scripts: Vec<Item>,
+    script_configs: Vec<crate::config::Script>,
 }
 
 impl Catalog {
@@ -50,6 +55,9 @@ impl Catalog {
             } else {
                 Vec::new()
             },
+            snippets: snippets::items(&config.snippets),
+            scripts: scripts::items(&config.scripts),
+            script_configs: config.scripts.clone(),
         }
     }
 
@@ -57,6 +65,8 @@ impl Catalog {
         self.apps
             .iter()
             .chain(&self.quicklinks)
+            .chain(&self.scripts)
+            .chain(&self.snippets)
             .chain(&self.commands)
     }
 
@@ -86,6 +96,10 @@ impl Catalog {
             && let Some(mut item) = conversion_item(query)
         {
             item.section = "Conversion";
+            results.push(item);
+        }
+        for mut item in scripts::query_items(&self.script_configs, query) {
+            item.section = "Results";
             results.push(item);
         }
 

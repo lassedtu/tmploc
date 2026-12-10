@@ -38,6 +38,15 @@ const COMMANDS: &[Spec] = &[
         confirm: None,
     },
     Spec {
+        id: "snippets",
+        title: "Search Snippets",
+        subtitle: "Find a snippet and copy it",
+        keywords: &["snippet", "text", "template"],
+        icon: "text-x-generic",
+        action: Kind::View(View::Snippets),
+        confirm: None,
+    },
+    Spec {
         id: "settings",
         title: "Open tmploc Settings",
         subtitle: "Edit ~/.config/tmploc/config.toml",

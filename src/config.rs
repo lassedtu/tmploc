@@ -20,6 +20,10 @@ pub struct Config {
     pub files: FilesConfig,
     pub quicklinks: Vec<Quicklink>,
     pub clipboard: ClipboardConfig,
+    pub snippets: Vec<Snippet>,
+    /// User-defined commands. In the file, each is a `[[commands]]` table.
+    #[serde(rename = "commands")]
+    pub scripts: Vec<Script>,
     /// More names for applications. The key is the application name or
     /// its desktop id, for example `firefox` or `org.gnome.Nautilus`.
     pub aliases: BTreeMap<String, Vec<String>>,
@@ -35,6 +39,8 @@ impl Default for Config {
             files: FilesConfig::default(),
             quicklinks: default_quicklinks(),
             clipboard: ClipboardConfig::default(),
+            snippets: Vec::new(),
+            scripts: Vec::new(),
             aliases: BTreeMap::new(),
         }
     }
@@ -214,6 +220,48 @@ impl Default for ClipboardConfig {
 }
 
 #[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
+pub struct Snippet {
+    pub name: String,
+    /// The text. `{date}`, `{time}` and `{datetime}` are filled in.
+    pub text: String,
+    #[serde(default)]
+    pub aliases: Vec<String>,
+}
+
+#[derive(Debug, Clone, Default, Deserialize, PartialEq, Eq)]
+pub struct Script {
+    pub title: String,
+    /// The program and its arguments. No shell is used. An argument can
+    /// contain `{query}`: the text typed after the alias.
+    pub command: Vec<String>,
+    #[serde(default)]
+    pub aliases: Vec<String>,
+    /// The working directory. `~` is expanded. Default: the home directory.
+    pub cwd: Option<String>,
+    /// Run the command in a terminal window.
+    #[serde(default)]
+    pub terminal: bool,
+    /// Ask for a second Enter before the command runs.
+    #[serde(default)]
+    pub confirm: bool,
+    /// What to do with the standard output.
+    #[serde(default)]
+    pub output: ScriptOutput,
+}
+
+#[derive(Debug, Clone, Copy, Default, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum ScriptOutput {
+    /// Discard it. Errors still show as a notification.
+    #[default]
+    None,
+    /// Show it in a notification.
+    Notify,
+    /// Copy it to the clipboard.
+    Copy,
+}
+
+#[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
 pub struct Quicklink {
     pub title: String,
     /// A URL (`https://...`) or a local path (`~/...`).
@@ -304,6 +352,30 @@ fn validate(config: &Config) -> Result<(), String> {
     if !(0.5..=1.0).contains(&config.theme.opacity) {
         return Err("theme.opacity must be between 0.5 and 1.0".into());
     }
+    for (i, snippet) in config.snippets.iter().enumerate() {
+        if snippet.name.trim().is_empty() {
+            return Err(format!("snippets entry {} needs a name", i + 1));
+        }
+    }
+    for (i, script) in config.scripts.iter().enumerate() {
+        if script.title.trim().is_empty() {
+            return Err(format!("commands entry {} needs a title", i + 1));
+        }
+        if script.command.first().is_none_or(|p| p.trim().is_empty()) {
+            return Err(format!(
+                "commands entry {} ({}) needs a command, for example [\"notify-send\", \"hi\"]",
+                i + 1,
+                script.title
+            ));
+        }
+        if script.terminal && script.output != ScriptOutput::None {
+            return Err(format!(
+                "commands entry {} ({}): output does not work with terminal = true",
+                i + 1,
+                script.title
+            ));
+        }
+    }
     for (i, link) in config.quicklinks.iter().enumerate() {
         if link.title.trim().is_empty() || link.target.trim().is_empty() {
             return Err(format!(
@@ -363,6 +435,19 @@ pub const TEMPLATE: &str = r##"# tmploc configuration.
 # [aliases]
 # firefox = ["ff", "web"]   # Application name or desktop id.
 
+# [[snippets]]
+# name = "Email signature"
+# text = "Best regards,\nMe"
+# aliases = ["sig"]
+
+# [[commands]]
+# title = "Search GitHub"
+# command = ["xdg-open", "https://github.com/search?q={query}"]
+# aliases = ["gh"]          # Type "gh tmploc" to search for "tmploc".
+# output = "none"           # "none", "notify" or "copy".
+# terminal = false
+# confirm = false
+
 # [[quicklinks]]
 # title = "GitHub"
 # target = "https://github.com"
@@ -412,6 +497,31 @@ mod tests {
     fn aliases_are_parsed() {
         let config = parse("[aliases]\nfirefox = [\"ff\", \"web\"]\n").unwrap();
         assert_eq!(config.aliases["firefox"], vec!["ff", "web"]);
+    }
+
+    #[test]
+    fn snippets_and_commands_are_parsed() {
+        let config = parse(
+            r#"
+[[snippets]]
+name = "Sig"
+text = "Bye"
+
+[[commands]]
+title = "Uptime"
+command = ["uptime", "-p"]
+output = "notify"
+"#,
+        )
+        .unwrap();
+        assert_eq!(config.snippets[0].text, "Bye");
+        assert_eq!(config.scripts[0].command, ["uptime", "-p"]);
+        assert_eq!(config.scripts[0].output, ScriptOutput::Notify);
+        assert!(parse("[[commands]]\ntitle = \"x\"\ncommand = []\n").is_err());
+        assert!(
+            parse("[[commands]]\ntitle = \"x\"\ncommand = [\"a\"]\nterminal = true\noutput = \"copy\"\n")
+                .is_err()
+        );
     }
 
     #[test]

@@ -140,7 +140,85 @@ tmploc keeps text only. It does not keep images or files.
 To remove all entries, run the command "Clear Clipboard History". To
 remove one entry, select it and push Ctrl + Delete.
 
-## 7. Aliases
+## 7. Snippets
+
+A snippet is a text that you can copy from the launcher.
+
+```toml
+[[snippets]]
+name = "Email signature"
+text = "Best regards,\nMy Name"
+aliases = ["sig"]
+
+[[snippets]]
+name = "Today"
+text = "{date}"
+```
+
+- `name`: The name in the results. You must set it.
+- `text`: The text to copy.
+- `aliases`: More names to search for. This is optional.
+
+tmploc replaces these values in the text when you copy it:
+
+| Value        | Example            |
+| ------------ | ------------------ |
+| `{date}`     | `2026-12-10`       |
+| `{time}`     | `14:30`            |
+| `{datetime}` | `2026-12-10 14:30` |
+
+## 8. Custom commands
+
+A custom command runs a program from the launcher.
+
+```toml
+[[commands]]
+title = "Search GitHub"
+command = ["xdg-open", "https://github.com/search?q={query}"]
+aliases = ["gh"]
+
+[[commands]]
+title = "Disk Space"
+command = ["df", "-h", "/"]
+output = "notify"
+
+[[commands]]
+title = "Update System"
+command = ["sudo", "pacman", "-Syu"]
+terminal = true
+confirm = true
+```
+
+- `title`: The name in the results. You must set it.
+- `command`: The program and its arguments, as a list. You must set it.
+- `aliases`: More names to search for. This is optional.
+- `cwd`: The working directory. The default is your home directory.
+- `terminal`: Set to `true` to run the command in a terminal window.
+- `confirm`: Set to `true` to push Enter two times before the command
+  runs.
+- `output`: What tmploc does with the output of the command:
+  - `"none"` (default): tmploc ignores the output.
+  - `"notify"`: tmploc shows the output in a notification.
+  - `"copy"`: tmploc copies the output to the clipboard.
+
+You cannot use `output` with `terminal = true`.
+
+If the command fails, tmploc shows the error in a notification.
+
+### 8.1. Values from the search field
+
+An argument can contain `{query}`. To give the value, type an alias, a
+space and the value. For example, type `gh tmploc` to search GitHub for
+"tmploc". If the command has no aliases, type its title in lower case.
+
+tmploc does not use a shell. The value goes into one argument, and
+characters such as `;`, `|` and `$` have no special meaning. tmploc
+does not keep these queries in the query history.
+
+> **WARNING:** A custom command can do anything that the program can
+> do. Use `confirm = true` for commands that change or delete data.
+
+## 9. Aliases
 
 An alias is a different name for an application. Type the alias to find
 the application.
@@ -155,7 +233,7 @@ The key is the name of the application or its desktop id. Upper case
 and lower case are the same. If no application has the key, tmploc
 writes a warning in the log.
 
-## 8. Quicklinks
+## 10. Quicklinks
 
 A quicklink opens a web address or a local path.
 

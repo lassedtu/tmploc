@@ -34,6 +34,8 @@ These features are available:
 - Unit conversion in the search field.
 - An emoji picker.
 - A clipboard history. It is off until you turn it on.
+- Snippets. A snippet is a text that you use frequently.
+- Custom commands. A custom command runs a program that you set.
 - Quicklinks. A quicklink is a shortcut to a web address or to a local
   path.
 - Search for built-in tmploc commands.
@@ -62,8 +64,8 @@ These features are available:
 The colors in the screenshots come from my Omarchy theme. tmploc uses
 the colors of your theme.
 
-Later versions will add more features. Examples are snippets, window
-management, system commands and an updater.
+Later versions will add more features. Examples are window management,
+system commands and an updater.
 
 ## 4. Requirements
 
@@ -179,6 +181,11 @@ items, your quicklinks and the tmploc commands.
   a part of the text. Push Enter to copy the entry again. First, turn
   on the clipboard history in the settings (refer to
   [docs/configuration.md](docs/configuration.md)).
+- **Snippets:** Type the name or an alias of a snippet. Push Enter to
+  copy the text. The command "Search Snippets" shows all snippets.
+- **Custom commands:** Type the title or an alias of the command. If
+  the command needs a value, type the alias, a space and the value, for
+  example `gh tmploc`.
 
 Some commands, for example "Clear Usage History", need a second Enter.
 

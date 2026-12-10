@@ -601,6 +601,7 @@ impl Launcher {
                 }
                 View::Main => st.catalog.search(&query, &st.config, &st.user),
                 View::Emoji => providers::emoji::search(&query, &st.user, EMOJI_RESULTS),
+                View::Snippets => providers::snippets::search(&query, &st.catalog.snippets),
                 View::Clipboard => providers::clipboard::search(
                     &query,
                     &st.clips,
@@ -773,6 +774,19 @@ impl Launcher {
             ActionKind::RemoveFavorite(id) => self
                 .with_storage(|s| s.remove_favorite(id))
                 .map(|()| AfterAction::Refresh),
+            ActionKind::CopySnippet(text) => glib::DateTime::now_local()
+                .map_err(|e| format!("Could not read the time: {e}"))
+                .map(|now| {
+                    actions::copy_text(&providers::snippets::expand(text, &now));
+                    AfterAction::Hide
+                }),
+            ActionKind::RunScript(run) => actions::run_script(run).map(|()| AfterAction::Hide),
+            ActionKind::SetQuery(text) => {
+                self.close_actions();
+                self.w.entry.set_text(text);
+                self.w.entry.set_position(-1);
+                return;
+            }
             ActionKind::DeleteClip(text) => {
                 let result = self.with_storage(|s| s.delete_clip(text));
                 self.load_clips();
