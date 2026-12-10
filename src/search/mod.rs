@@ -42,6 +42,7 @@ pub enum Category {
     Process,
     Setting,
     Color,
+    Note,
 }
 
 impl Category {
@@ -64,6 +65,7 @@ impl Category {
             Self::Process => "Process",
             Self::Setting => "Setting",
             Self::Color => "Color",
+            Self::Note => "Note",
             Self::Snippet => "Snippet",
             Self::Script => "Script",
             Self::System => "System",
@@ -85,6 +87,7 @@ pub enum View {
     Processes,
     Diagnostics,
     Settings,
+    Notes,
 }
 
 impl View {
@@ -98,6 +101,7 @@ impl View {
             Self::Processes => Some("Processes"),
             Self::Diagnostics => Some("Diagnostics"),
             Self::Settings => Some("Settings"),
+            Self::Notes => Some("Notes"),
         }
     }
 
@@ -110,6 +114,7 @@ impl View {
             Self::Processes => "Search processes by name, PID or command",
             Self::Diagnostics => "Search the diagnostics",
             Self::Settings => "Search settings",
+            Self::Notes => "Search notes, or type a new note",
         }
     }
 }
@@ -159,6 +164,9 @@ pub enum ActionKind {
     Window(crate::hyprland::Op),
     /// Writes a setting: the key and a TOML literal (`None`: the default).
     SetSetting(&'static str, Option<String>),
+    /// Saves a new quick note.
+    AddNote(String),
+    DeleteNote(std::path::PathBuf),
     /// Sends a signal to a process.
     Signal(u32, crate::providers::processes::Signal),
 }

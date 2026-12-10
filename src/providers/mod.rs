@@ -13,6 +13,7 @@ pub mod currency;
 pub mod diagnostics;
 pub mod emoji;
 pub mod files;
+pub mod notes;
 pub mod processes;
 pub mod quicklinks;
 pub mod scripts;
@@ -140,6 +141,9 @@ impl Catalog {
             && let Some(mut item) = conversion_item(query)
         {
             item.section = "Conversion";
+            results.push(item);
+        }
+        if let Some(item) = notes::add_item(query) {
             results.push(item);
         }
         if config.providers.color {

@@ -294,7 +294,14 @@ mod tests {
         assert_eq!(c("hsl(120 100 25)").hex(), "#008000");
         assert_eq!(c("rgba(0, 0, 0, 0.5)").hex(), "#00000080");
         assert_eq!(c("#00000080").rgb(), "rgba(0, 0, 0, 0.5)");
-        for bad in ["#ff888", "#ggg", "rgb(1,2)", "red", "ff8800", "hsl(a, b, c)"] {
+        for bad in [
+            "#ff888",
+            "#ggg",
+            "rgb(1,2)",
+            "red",
+            "ff8800",
+            "hsl(a, b, c)",
+        ] {
             assert!(Color::parse(bad).is_none(), "{bad}");
         }
     }

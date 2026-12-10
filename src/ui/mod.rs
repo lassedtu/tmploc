@@ -80,6 +80,8 @@ struct State {
     view: View,
     /// The clipboard history, read when the clipboard view opens.
     clips: Vec<storage::Clip>,
+    /// The notes, read when the notes view opens.
+    notes: Vec<providers::notes::Note>,
     /// The process list, read when the processes view opens.
     processes: Vec<providers::processes::Process>,
     /// The result of the last update check.
@@ -154,6 +156,7 @@ impl Launcher {
                 view: View::Main,
                 clips: Vec::new(),
                 processes: Vec::new(),
+                notes: Vec::new(),
                 update: crate::update::Saved::load(),
                 update_checking: false,
                 rates: providers::currency::load_cached(),
@@ -916,6 +919,9 @@ impl Launcher {
         if view == View::Clipboard {
             self.load_clips();
         }
+        if view == View::Notes {
+            self.state.borrow_mut().notes = providers::notes::load(&providers::notes::dir());
+        }
         if view == View::Processes {
             self.state.borrow_mut().processes = providers::processes::list();
         }
@@ -969,6 +975,7 @@ impl Launcher {
                 View::Emoji => providers::emoji::search(&query, &st.user, EMOJI_RESULTS),
                 View::Snippets => providers::snippets::search(&query, &st.catalog.snippets),
                 View::Settings => providers::settings::items(&query, &st.config),
+                View::Notes => providers::notes::search(&query, &st.notes, storage::now()),
                 View::Diagnostics => providers::diagnostics::items(
                     &query,
                     diagnostics.as_deref().unwrap_or_default(),
@@ -1180,6 +1187,25 @@ impl Launcher {
                     AfterAction::Hide
                 }),
             ActionKind::RunScript(run) => actions::run_script(run).map(|()| AfterAction::Hide),
+            ActionKind::AddNote(text) => {
+                let stamp = glib::DateTime::now_local()
+                    .and_then(|t| t.format("%Y%m%d-%H%M%S"))
+                    .map_or_else(|_| storage::now().to_string(), |s| s.to_string());
+                providers::notes::add(&providers::notes::dir(), text, &stamp).map(|_| {
+                    if self.state.borrow().view == View::Notes {
+                        self.state.borrow_mut().notes =
+                            providers::notes::load(&providers::notes::dir());
+                    }
+                    self.set_query("");
+                    self.refresh_results();
+                    self.set_message("Note saved", false);
+                    AfterAction::Stay
+                })
+            }
+            ActionKind::DeleteNote(path) => providers::notes::delete(path).map(|()| {
+                self.state.borrow_mut().notes = providers::notes::load(&providers::notes::dir());
+                AfterAction::Refresh
+            }),
             ActionKind::SetSetting(key, literal) => {
                 providers::settings::write(&paths::config_file(), key, literal.as_deref()).map(
                     |()| {
@@ -1620,6 +1646,10 @@ impl Launcher {
                 self.run_shortcut(shortcut);
                 return glib::Propagation::Stop;
             }
+        }
+        if ctrl && matches!(key, Key::o | Key::O) && self.run_shortcut("Ctrl+O") {
+            self.close_actions();
+            return glib::Propagation::Stop;
         }
         if ctrl && matches!(key, Key::Delete | Key::KP_Delete) {
             self.close_actions();

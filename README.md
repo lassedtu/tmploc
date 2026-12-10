@@ -34,6 +34,7 @@ These features are available:
 - Unit conversion in the search field.
 - An emoji picker.
 - A clipboard history. It is off until you turn it on.
+- Quick notes.
 - Snippets. A snippet is a text that you use frequently.
 - Custom commands. A custom command runs a program that you set.
 - System commands: lock, suspend, log out, reboot and shut down.
@@ -198,6 +199,7 @@ items, your quicklinks and the tmploc commands.
 | Escape                 | Closes the action panel or the view, then the launcher. |
 | Backspace              | In an empty view, goes back to the main search. |
 | Ctrl + Delete          | Deletes the selected clipboard entry.         |
+| Ctrl + O               | Opens the selected note.                      |
 
 ### 6.3. Search
 
@@ -234,6 +236,12 @@ items, your quicklinks and the tmploc commands.
   a part of the text. Push Enter to copy the entry again. First, turn
   on the clipboard history in the settings (refer to
   [docs/configuration.md](docs/configuration.md)).
+- **Quick notes:** Type `note` and a text, for example `note call the
+  dentist`, then push Enter. The command "Search Notes" shows your
+  notes, the newest first. Enter copies a note. Ctrl + O opens it. The
+  action panel can delete it. Each note is a Markdown file in
+  `~/.local/share/tmploc/notes/`, so you can also change it in a text
+  editor.
 - **Snippets:** Type the name or an alias of a snippet. Push Enter to
   copy the text. The command "Search Snippets" shows all snippets.
 - **Custom commands:** Type the title or an alias of the command. If
@@ -337,7 +345,7 @@ tmploc uses these locations:
 | Location                        | Content                         |
 | ------------------------------- | ------------------------------- |
 | `~/.config/tmploc/`             | Settings.                       |
-| `~/.local/share/tmploc/`        | Usage history, favorites, query history and clipboard history (SQLite). |
+| `~/.local/share/tmploc/`        | Usage history, favorites, query history and clipboard history (SQLite), and the notes folder. |
 | `~/.local/state/tmploc/`        | Log file of the daemon and the result of the last update check. |
 
 To remove the usage history and the query history, run the command

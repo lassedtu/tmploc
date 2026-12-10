@@ -47,6 +47,15 @@ const COMMANDS: &[Spec] = &[
         confirm: None,
     },
     Spec {
+        id: "notes",
+        title: "Search Notes",
+        subtitle: "Find a quick note, or add one",
+        keywords: &["note", "notes", "memo", "write"],
+        icon: "accessories-text-editor",
+        action: Kind::View(View::Notes),
+        confirm: None,
+    },
+    Spec {
         id: "pick-color",
         title: "Pick Color",
         subtitle: "Pick a color from the screen",
