@@ -69,6 +69,8 @@ struct State {
     config_timer: Option<glib::SourceId>,
     apps_timer: Option<glib::SourceId>,
     monitors: Vec<gio::FileMonitor>,
+    /// The accent color, for match highlights.
+    accent: String,
 }
 
 pub struct Launcher {
@@ -124,6 +126,7 @@ impl Launcher {
                 config_timer: None,
                 apps_timer: None,
                 monitors: Vec::new(),
+                accent: String::new(),
             }),
             layer_shell,
             started: Instant::now(),
@@ -288,7 +291,9 @@ impl Launcher {
         let css = format!("{}{}", tokens.css_definitions(), style::BASE_CSS);
         self.w.css.load_from_string(&css);
         tracing::info!("theme: {source}");
-        self.state.borrow_mut().theme_source = source;
+        let mut st = self.state.borrow_mut();
+        st.theme_source = source;
+        st.accent = tokens.accent.to_string();
     }
 
     fn watch_files(self: &Rc<Self>) {
@@ -453,6 +458,7 @@ impl Launcher {
                     break;
                 }
                 let mut item = providers::file_item(&hit.path, hit.is_dir);
+                item.section = "Files";
                 if known.contains(&item.id) {
                     continue;
                 }
@@ -502,9 +508,15 @@ impl Launcher {
         let list = &self.w.list;
         list.remove_all();
         let st = self.state.borrow();
+        let query = crate::search::rank::Query::new(&self.w.entry.text());
         for item in &st.results {
             let armed = st.armed.as_deref() == Some(item.id.as_str());
-            list.append(&build_row(item, armed));
+            let highlight = if item.category == Category::Calculator {
+                Vec::new()
+            } else {
+                query.indices(&item.title)
+            };
+            list.append(&build_row(item, armed, &highlight, &st.accent));
         }
         let count = st.results.len();
         drop(st);
@@ -1018,21 +1030,68 @@ fn key_cap(text: &str) -> gtk4::Label {
     label
 }
 
-fn build_row(item: &Item, armed: bool) -> gtk4::ListBoxRow {
-    let row_box = gtk4::Box::new(gtk4::Orientation::Horizontal, 12);
+/// Pango markup for `text` with the characters at `highlight` in the
+/// accent color.
+fn highlight_markup(text: &str, highlight: &[usize], accent: &str) -> String {
+    let mut markup = String::new();
+    let mut open = false;
+    for (i, c) in text.chars().enumerate() {
+        let hit = highlight.binary_search(&i).is_ok();
+        if hit && !open {
+            markup.push_str("<span foreground=\"");
+            markup.push_str(accent);
+            markup.push_str("\">");
+            open = true;
+        } else if !hit && open {
+            markup.push_str("</span>");
+            open = false;
+        }
+        markup.push_str(&glib::markup_escape_text(&c.to_string()));
+    }
+    if open {
+        markup.push_str("</span>");
+    }
+    markup
+}
 
-    let image = match &item.icon {
-        Icon::Gio(icon) => gtk4::Image::from_gicon(icon),
-        Icon::Named(name) => gtk4::Image::from_icon_name(name),
+fn icon_image(icon: &Icon) -> gtk4::Image {
+    const FALLBACK: &str = "application-x-executable";
+    let theme = gdk::Display::default().map(|d| gtk4::IconTheme::for_display(&d));
+    let image = match (icon, theme) {
+        (Icon::Gio(gicon), Some(theme)) if !theme.has_gicon(gicon) => {
+            // A file icon (gio::FileIcon) is not in the theme but is valid.
+            if gicon.is::<gio::FileIcon>() {
+                gtk4::Image::from_gicon(gicon)
+            } else {
+                gtk4::Image::from_icon_name(FALLBACK)
+            }
+        }
+        (Icon::Gio(gicon), _) => gtk4::Image::from_gicon(gicon),
+        (Icon::Named(name), Some(theme)) if !theme.has_icon(name) => {
+            gtk4::Image::from_icon_name(FALLBACK)
+        }
+        (Icon::Named(name), _) => gtk4::Image::from_icon_name(name),
     };
     image.set_pixel_size(28);
+    image
+}
+
+fn build_row(item: &Item, armed: bool, highlight: &[usize], accent: &str) -> gtk4::ListBoxRow {
+    let row_box = gtk4::Box::new(gtk4::Orientation::Horizontal, 12);
+
+    let image = icon_image(&item.icon);
     row_box.append(&image);
 
     let text = gtk4::Box::new(gtk4::Orientation::Vertical, 1);
     text.set_hexpand(true);
     text.set_valign(gtk4::Align::Center);
 
-    let title = gtk4::Label::new(Some(&item.title));
+    let title = gtk4::Label::new(None);
+    if highlight.is_empty() || accent.is_empty() {
+        title.set_text(&item.title);
+    } else {
+        title.set_markup(&highlight_markup(&item.title, highlight, accent));
+    }
     title.set_xalign(0.0);
     title.set_ellipsize(pango::EllipsizeMode::End);
     title.add_css_class("tmploc-title");
@@ -1071,7 +1130,25 @@ fn build_row(item: &Item, armed: bool) -> gtk4::ListBoxRow {
     let row = gtk4::ListBoxRow::new();
     row.set_child(Some(&row_box));
     row.set_focusable(false);
+    // The header function reads the section from the widget name.
+    row.set_widget_name(item.section);
     row
+}
+
+fn section_header(row: &gtk4::ListBoxRow, before: Option<&gtk4::ListBoxRow>) {
+    let section = row.widget_name();
+    let same = before.is_some_and(|b| b.widget_name() == section);
+    if section.is_empty() || same {
+        row.set_header(None::<&gtk4::Widget>);
+        return;
+    }
+    let label = gtk4::Label::new(Some(&section));
+    label.set_xalign(0.0);
+    label.add_css_class("tmploc-section");
+    if before.is_none() {
+        label.add_css_class("tmploc-section-first");
+    }
+    row.set_header(Some(&label));
 }
 
 fn build_widgets(app: &gtk4::Application, layer_shell: bool) -> Widgets {
@@ -1120,6 +1197,7 @@ fn build_widgets(app: &gtk4::Application, layer_shell: bool) -> Widgets {
     let empty = gtk4::Label::new(Some("No results"));
     empty.add_css_class("tmploc-empty");
     list.set_placeholder(Some(&empty));
+    list.set_header_func(section_header);
 
     let scroll = gtk4::ScrolledWindow::builder()
         .hscrollbar_policy(gtk4::PolicyType::Never)
@@ -1200,7 +1278,19 @@ fn build_widgets(app: &gtk4::Application, layer_shell: bool) -> Widgets {
 
 #[cfg(test)]
 mod tests {
-    use super::fit_size;
+    use super::{fit_size, highlight_markup};
+
+    #[test]
+    fn markup_wraps_runs_and_escapes() {
+        assert_eq!(
+            highlight_markup("a<bc", &[1, 2, 3], "#fff"),
+            "a<span foreground=\"#fff\">&lt;bc</span>"
+        );
+        assert_eq!(
+            highlight_markup("abcd", &[0, 2], "#fff"),
+            "<span foreground=\"#fff\">a</span>b<span foreground=\"#fff\">c</span>d"
+        );
+    }
 
     #[test]
     fn size_fits_small_screens() {

@@ -82,5 +82,6 @@ fn to_item(desktop: &gio_unix::DesktopAppInfo, app_id: &str, name: String) -> It
         actions: vec![Action::new("Open", ActionKind::LaunchApp(desktop.clone()))],
         track_usage: true,
         confirm: None,
+        section: "",
     }
 }

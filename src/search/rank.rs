@@ -59,6 +59,26 @@ impl Query {
         self.lower.is_empty()
     }
 
+    /// The character positions in `haystack` to highlight: the first
+    /// place where the query appears as one run. Scattered fuzzy matches
+    /// are not highlighted, because they look like noise.
+    pub fn indices(&self, haystack: &str) -> Vec<usize> {
+        if self.is_empty() {
+            return Vec::new();
+        }
+        let hay: Vec<char> = haystack.chars().flat_map(char::to_lowercase).collect();
+        let needle: Vec<char> = self.lower.chars().collect();
+        // Lowercasing can change the number of characters (rare); then the
+        // positions do not line up, so do not highlight.
+        if hay.len() != haystack.chars().count() {
+            return Vec::new();
+        }
+        hay.windows(needle.len())
+            .position(|window| window == needle.as_slice())
+            .map(|start| (start..start + needle.len()).collect())
+            .unwrap_or_default()
+    }
+
     fn fuzzy(&mut self, haystack: &str) -> Option<u32> {
         let hay = Utf32Str::new(haystack, &mut self.buf);
         self.pattern.score(hay, &mut self.matcher)
@@ -194,6 +214,14 @@ mod tests {
         );
         assert_eq!(score("ffx", "Firefox").unwrap().tier, Tier::Fuzzy);
         assert!(score("zzz", "Firefox").is_none());
+    }
+
+    #[test]
+    fn indices_mark_the_matched_characters() {
+        assert_eq!(Query::new("fox").indices("Firefox"), vec![4, 5, 6]);
+        assert_eq!(Query::new("ffx").indices("Firefox"), Vec::<usize>::new());
+        assert_eq!(Query::new("zzz").indices("Firefox"), Vec::<usize>::new());
+        assert_eq!(Query::new("").indices("Firefox"), Vec::<usize>::new());
     }
 
     #[test]

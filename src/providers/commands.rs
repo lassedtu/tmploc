@@ -73,6 +73,7 @@ pub fn items() -> Vec<Item> {
             actions: vec![Action::new("Run", ActionKind::Builtin(spec.builtin))],
             track_usage: spec.confirm.is_none() && spec.builtin != Builtin::Quit,
             confirm: spec.confirm.map(String::from),
+            section: "",
         })
         .collect()
 }

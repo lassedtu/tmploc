@@ -78,8 +78,9 @@ impl Catalog {
     ) -> Vec<Item> {
         let mut results = Vec::new();
         if config.providers.calculator
-            && let Some(item) = calculator_item(query)
+            && let Some(mut item) = calculator_item(query)
         {
+            item.section = "Calculator";
             results.push(item);
         }
 
@@ -104,6 +105,7 @@ impl Catalog {
         scored.sort_by(|a, b| a.0.cmp(&b.0));
         results.extend(scored.into_iter().map(|(_, item)| {
             let mut item = item.clone();
+            item.section = "Results";
             search::add_forget_action(&mut item, history);
             item
         }));
@@ -125,14 +127,22 @@ impl Catalog {
                         continue;
                     }
                     search::add_forget_action(&mut item, history);
+                    item.section = "Recent";
                     seen.insert(item.id.clone());
                     results.push(item);
                 }
             }
         }
-        for item in self.quicklinks.iter().chain(&self.commands) {
-            if seen.insert(item.id.clone()) {
-                results.push(item.clone());
+        for (section, items) in [
+            ("Quicklinks", &self.quicklinks),
+            ("Commands", &self.commands),
+        ] {
+            for item in items {
+                if seen.insert(item.id.clone()) {
+                    let mut item = item.clone();
+                    item.section = section;
+                    results.push(item);
+                }
             }
         }
         results
@@ -172,6 +182,7 @@ pub fn calculator_item(query: &str) -> Option<Item> {
         actions,
         track_usage: false,
         confirm: None,
+        section: "",
     })
 }
 
@@ -206,5 +217,6 @@ pub fn file_item(path: &Path, is_dir: bool) -> Item {
         ],
         track_usage: true,
         confirm: None,
+        section: "",
     }
 }

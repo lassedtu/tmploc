@@ -104,6 +104,9 @@ pub struct Item {
     pub track_usage: bool,
     /// Ask for a second Enter before the primary action runs.
     pub confirm: Option<String>,
+    /// The section heading in the list, set by the view that shows the
+    /// item (for example "Recent" or "Files").
+    pub section: &'static str,
 }
 
 impl Item {

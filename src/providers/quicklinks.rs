@@ -60,6 +60,7 @@ pub fn items(links: &[Quicklink]) -> Vec<Item> {
                 actions,
                 track_usage: true,
                 confirm: None,
+                section: "",
             }
         })
         .collect()

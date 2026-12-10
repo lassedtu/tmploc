@@ -91,6 +91,17 @@ list.tmploc-results > row:selected {
   font-weight: 500;
 }
 
+.tmploc-section {
+  color: @tl_foreground_muted;
+  font-size: 0.78em;
+  font-weight: 600;
+  padding: 10px 10px 4px 10px;
+}
+
+.tmploc-section-first {
+  padding-top: 2px;
+}
+
 .tmploc-subtitle,
 .tmploc-category {
   color: @tl_foreground_muted;
