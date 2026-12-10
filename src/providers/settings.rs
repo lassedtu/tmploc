@@ -191,6 +191,13 @@ const SPECS: &[Spec] = &[
         get: |c| b(c.providers.ssh),
     },
     Spec {
+        key: "providers.developer",
+        title: "Developer utilities",
+        description: "uuid, base64, sha256, url and Unix time queries",
+        kind: Kind::Bool,
+        get: |c| b(c.providers.developer),
+    },
+    Spec {
         key: "clipboard.enabled",
         title: "Clipboard history",
         description: "Keep a history of the text that you copy",

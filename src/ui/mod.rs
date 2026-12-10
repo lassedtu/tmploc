@@ -1527,6 +1527,21 @@ impl Launcher {
                 });
                 Ok(AfterAction::Refresh)
             }
+            Builtin::FormatJson | Builtin::MinifyJson => {
+                let text = providers::devtools::read_clipboard()?;
+                let json =
+                    providers::devtools::reformat_json(&text, builtin == Builtin::FormatJson)?;
+                actions::copy_text(&json);
+                self.set_message(
+                    if builtin == Builtin::FormatJson {
+                        "The JSON on the clipboard is formatted"
+                    } else {
+                        "The JSON on the clipboard is minified"
+                    },
+                    false,
+                );
+                Ok(AfterAction::Stay)
+            }
             Builtin::PickColor => {
                 if paths::find_program("hyprpicker").is_none() {
                     return Err(

@@ -49,6 +49,8 @@ These features are available:
 - Currency conversion with the daily rates of the European Central Bank.
 - An updater that examines the signature of each release.
 - SSH shortcuts for the hosts in `~/.ssh/config`.
+- Developer utilities: UUID, Base64, SHA hashes, URL encoding, Unix
+  time and JSON.
 - Window management on Hyprland: find, focus, move, float and close
   windows, and go to a workspace.
 - Quicklinks. A quicklink is a shortcut to a web address or to a local
@@ -259,6 +261,23 @@ items, your quicklinks and the tmploc commands.
   Enter to open a terminal with `ssh` and the alias. Ctrl + C copies the
   command. tmploc also reads the files of `Include` lines. Host
   patterns, for example `Host *`, do not show.
+- **Developer utilities:** Type one of these words and a text. Enter
+  copies the result.
+
+  | Query                    | Result                                 |
+  | ------------------------ | -------------------------------------- |
+  | `uuid`                   | A new random UUID (version 4).         |
+  | `base64 TEXT`            | The text in Base64.                    |
+  | `base64d TEXT`           | The Base64 text, decoded.              |
+  | `sha256 TEXT`            | The SHA-256 hash of the text.          |
+  | `sha512 TEXT`            | The SHA-512 hash of the text.          |
+  | `url TEXT`               | The text with percent-encoding.        |
+  | `urld TEXT`              | The percent-encoded text, decoded.     |
+  | `now`                    | The Unix time and the local time now.  |
+  | A Unix time, for example `1700000000` | The local date and time. Milliseconds (13 digits) also work. |
+
+  The commands "Format JSON in Clipboard" and "Minify JSON in
+  Clipboard" change the JSON text on the clipboard.
 - **System commands:** Type `lock`, `suspend`, `log out`, `reboot` or
   `shut down`. On Omarchy, tmploc uses the Omarchy scripts. On other
   systems, it uses `systemctl` and `loginctl`.

@@ -50,6 +50,7 @@ windows = true     # Open windows and workspaces.
 currency = true    # Currency conversion. Downloads exchange rates.
 color = true       # Color conversion for queries such as #ff8800.
 ssh = true         # The hosts in ~/.ssh/config.
+developer = true   # uuid, base64, sha256, url and Unix time.
 ```
 
 ## 3. Search

@@ -10,6 +10,7 @@ pub mod clipboard;
 pub mod color;
 pub mod commands;
 pub mod currency;
+pub mod devtools;
 pub mod diagnostics;
 pub mod emoji;
 pub mod files;
@@ -154,6 +155,9 @@ impl Catalog {
         }
         if let Some(item) = notes::add_item(query) {
             results.push(item);
+        }
+        if config.providers.developer {
+            results.extend(devtools::items(query));
         }
         if config.providers.color {
             results.extend(color::items(query));

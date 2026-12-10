@@ -97,6 +97,8 @@ pub struct ProvidersConfig {
     pub color: bool,
     /// The hosts in ~/.ssh/config.
     pub ssh: bool,
+    /// Developer utilities: uuid, base64, sha256, url, Unix time.
+    pub developer: bool,
 }
 
 impl Default for ProvidersConfig {
@@ -113,6 +115,7 @@ impl Default for ProvidersConfig {
             currency: true,
             color: true,
             ssh: true,
+            developer: true,
         }
     }
 }
@@ -516,6 +519,7 @@ pub const TEMPLATE: &str = r##"# tmploc configuration.
 # currency = true           # Currency conversion (downloads exchange rates).
 # color = true              # Color conversion for queries such as #ff8800.
 # ssh = true                # The hosts in ~/.ssh/config.
+# developer = true          # uuid, base64, sha256, url and Unix time.
 
 # [search]
 # use_history = true

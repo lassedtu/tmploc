@@ -44,6 +44,7 @@ pub enum Category {
     Color,
     Note,
     Ssh,
+    Developer,
 }
 
 impl Category {
@@ -68,6 +69,7 @@ impl Category {
             Self::Color => "Color",
             Self::Note => "Note",
             Self::Ssh => "SSH",
+            Self::Developer => "Developer",
             Self::Snippet => "Snippet",
             Self::Script => "Script",
             Self::System => "System",
@@ -133,6 +135,8 @@ pub enum Builtin {
     ClearHistory,
     ClearClipboard,
     PickColor,
+    FormatJson,
+    MinifyJson,
     StartFocus,
     StartBreak,
     PauseTimer,
