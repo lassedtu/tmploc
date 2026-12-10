@@ -1,0 +1,123 @@
+# Configuration
+
+The settings file is `~/.config/tmploc/config.toml`. All settings are
+optional. If you do not set a value, tmploc uses the default value.
+
+tmploc reads the file again when you save it. You can also run
+`tmploc reload`.
+
+If the file has an error, tmploc uses the default values for all
+settings. It shows the error at the bottom of the launcher and in
+`tmploc status`. tmploc ignores names that it does not know.
+
+## 1. Launcher
+
+```toml
+[launcher]
+width = 680        # Width in pixels.
+height = 440       # Height in pixels.
+max_results = 50   # Maximum number of results.
+top_offset = 0.22  # Distance from the top, as a fraction of the screen height.
+```
+
+On a small screen, tmploc makes the launcher smaller than these values.
+
+To put the launcher in the center of the screen, remove the
+`top_offset` line.
+
+## 2. Providers
+
+A provider gives one type of result. You can turn each provider on or
+off.
+
+```toml
+[providers]
+applications = true
+commands = true
+calculator = true
+quicklinks = true
+files = true
+```
+
+## 3. Search
+
+```toml
+[search]
+use_history = true   # Recent and frequent items move up in the results.
+recent_items = 8     # Number of recent items when the search field is empty.
+file_min_chars = 2   # File results show only after this number of letters.
+```
+
+The history does not move an item above a better match. For example, an
+exact match always comes before a partial match.
+
+## 4. Theme
+
+tmploc uses the colors of the current Omarchy theme. You can replace
+some colors.
+
+```toml
+[theme]
+mode = "auto"   # "auto", "dark" or "light".
+opacity = 1.0   # 1.0 is solid. The minimum is 0.5.
+
+[theme.colors]
+accent = "#ff8800"
+```
+
+You can replace these colors: `background`, `surface`,
+`surface-elevated`, `foreground`, `foreground-muted`, `accent`,
+`selection`, `border`, `success`, `warning` and `error`.
+
+If you set `mode` to a value that is different from the theme, tmploc
+uses its own colors for that mode.
+
+If `opacity` is less than 1.0, you can see through the launcher. tmploc
+does not blur the background. Text behind the launcher can make the
+results difficult to read.
+
+## 5. Files
+
+```toml
+[files]
+roots = ["~"]
+exclude = ["node_modules", "target", "__pycache__", ".git", ".cache", "venv", ".venv"]
+include_hidden = false
+max_depth = 8
+max_entries = 200000
+```
+
+- `roots`: The directories to search.
+- `exclude`: Names of files and directories to ignore.
+- `include_hidden`: Set to `true` to include names that start with a
+  dot.
+- `max_depth`: The maximum number of directory levels below a root.
+- `max_entries`: The maximum number of files and directories in the
+  index.
+
+tmploc makes the index when the daemon starts. It makes the index again
+after 10 minutes, when you open the launcher. To make the index
+immediately, run the command "Rebuild File Index".
+
+tmploc does not follow symbolic links to directories.
+
+## 6. Quicklinks
+
+A quicklink opens a web address or a local path.
+
+```toml
+[[quicklinks]]
+title = "GitHub"
+target = "https://github.com"
+aliases = ["gh"]
+
+[[quicklinks]]
+title = "Notes"
+target = "~/Documents/notes"
+```
+
+- `title`: The name in the results. You must set it.
+- `target`: The web address or the path. You must set it.
+- `aliases`: More names to search for. This is optional.
+
+If you add one or more quicklinks, they replace the default quicklinks.

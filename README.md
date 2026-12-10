@@ -17,12 +17,12 @@ use. It shows recent and frequent items first.
 
 ## 2. Status
 
-tmploc is in development. The features in this document are not all
-available at this time.
+tmploc is in development. The first version has the basic features. It
+is ready for tests on my own system. Other systems are not tested.
 
 ## 3. Features
 
-The first release has these features:
+These features are available:
 
 - A launcher window that opens above all other windows.
 - Search for installed applications. The search finds items when the
@@ -39,8 +39,9 @@ The first release has these features:
   tmploc changes its colors immediately.
 - A background process (daemon) that keeps tmploc ready to open.
 
-Later releases will add more features. Examples are favorites, clipboard
-history, snippets, window management, system commands and an updater.
+Later versions will add more features. Examples are favorites,
+clipboard history, snippets, window management, system commands and an
+updater.
 
 ## 4. Requirements
 
@@ -49,23 +50,30 @@ You must have:
 - Omarchy Linux with Hyprland on Wayland.
 - GTK 4.
 - `gtk4-layer-shell`.
+- SQLite.
 
 To build tmploc from the source code, you must also have the Rust
-toolchain (`cargo`).
+toolchain (`cargo`), version 1.89 or later.
 
 ## 5. Installation
 
 ### 5.1. Build from the source code
 
-1. Get the source code.
-2. Go to the project directory.
-3. Build the release version:
+1. Install the requirements:
 
    ```sh
-   cargo build --release
+   sudo pacman -S --needed rust gtk4 gtk4-layer-shell sqlite pkgconf
    ```
 
-4. Copy the `tmploc` program to a directory in your `PATH`.
+2. Get the source code.
+3. Go to the project directory.
+4. Build and install tmploc in `~/.local/bin`:
+
+   ```sh
+   cargo install --path . --root ~/.local
+   ```
+
+5. Make sure that `~/.local/bin` is in your `PATH`.
 
 An Arch Linux package (PKGBUILD) will be available at a later time.
 
@@ -89,6 +97,9 @@ Omarchy 4 uses Lua for the Hyprland configuration.
 3. Save the file.
 4. Push Alt + Space. Make sure that the launcher opens.
 
+The first time that you push the shortcut, tmploc starts its daemon.
+Then the launcher opens immediately each time.
+
 ## 6. Operation
 
 ### 6.1. Use the launcher
@@ -97,74 +108,121 @@ Omarchy 4 uses Lua for the Hyprland configuration.
 2. Type the name of the item that you want.
 3. Use the Up and Down arrow keys to select a result.
 4. Push Enter to do the primary action.
-5. To see more actions for the selected result, use the action key that
-   the launcher shows.
+5. To see more actions for the selected result, push Ctrl + K.
 6. Push Escape to close the launcher.
 
 You can do all of these steps with the keyboard. You do not have to use
 a mouse.
 
-### 6.2. Commands
+When the search field is empty, tmploc shows your recent items, your
+quicklinks and the tmploc commands.
+
+### 6.2. Keys
+
+| Key                    | Result                                        |
+| ---------------------- | --------------------------------------------- |
+| Up, Down               | Selects the previous or the next result.      |
+| Ctrl + P, Ctrl + N     | Selects the previous or the next result.      |
+| Page Up, Page Down     | Moves the selection by six results.           |
+| Enter                  | Does the primary action.                      |
+| Ctrl + K, Tab          | Opens or closes the action panel.             |
+| Ctrl + C               | Copies the path or the link of the result.    |
+| Escape                 | Closes the action panel or the launcher.      |
+
+### 6.3. Search
+
+- **Applications:** Type a part of the name, a keyword or the program
+  name.
+- **Calculator:** Type a calculation, for example `2 + 3 * 4` or
+  `sqrt(2)`. Push Enter to copy the result.
+- **Files:** Type two or more letters of a file name. To search the
+  full path, type a `/` in the query, for example `docs/report`.
+- **Quicklinks:** Type the title or an alias of the quicklink.
+- **Commands:** Type the name of a tmploc command, for example
+  `settings`.
+
+Some commands, for example "Clear Usage History", need a second Enter.
+
+### 6.4. Commands
 
 The `tmploc` program controls the daemon. Use these commands in a
 terminal:
 
-| Command          | Result                                      |
-| ---------------- | ------------------------------------------- |
-| `tmploc toggle`  | Opens the launcher, or closes it if open.   |
-| `tmploc show`    | Opens the launcher.                         |
-| `tmploc hide`    | Closes the launcher.                        |
-| `tmploc reload`  | Reads the configuration and theme again.    |
-| `tmploc status`  | Shows the status of the daemon.             |
+| Command          | Result                                         |
+| ---------------- | ---------------------------------------------- |
+| `tmploc`         | Same as `tmploc toggle`.                       |
+| `tmploc toggle`  | Opens the launcher, or closes it if it is open.|
+| `tmploc show`    | Opens the launcher.                            |
+| `tmploc hide`    | Closes the launcher.                           |
+| `tmploc reload`  | Reads the settings, the theme and the applications again. |
+| `tmploc status`  | Shows the status of the daemon.                |
+| `tmploc quit`    | Stops the daemon.                              |
+| `tmploc daemon`  | Runs the daemon in the terminal.               |
 
-If the daemon does not operate, the `tmploc` command starts it. Only one
-daemon operates at a time.
+If the daemon does not operate, `tmploc toggle` and `tmploc show` start
+it. Only one daemon operates at a time.
 
 ## 7. Configuration
 
-The configuration file is:
+The settings file is `~/.config/tmploc/config.toml`. If this file is not
+available, tmploc uses the default values.
 
-```
-~/.config/tmploc/config.toml
-```
+To make the file, open the launcher and run the command "Open tmploc
+Settings". tmploc makes the file with all settings as comments.
 
-If this file is not available, tmploc uses the default values.
+When you save the file, tmploc reads it again. If the file has an
+error, tmploc shows the error and uses the default values.
 
-You can set:
+For all settings, refer to [docs/configuration.md](docs/configuration.md).
 
-- The size and the position of the launcher.
-- The maximum number of results.
-- The search providers that are on or off.
-- The search and ranking preferences.
-- Colors that replace the colors of the theme.
-- The locations for file search, and the locations to ignore.
-
-If the configuration file has an error, tmploc shows a message that
-tells you where the error is. tmploc continues to operate with the
-default values.
-
-## 8. Privacy
+## 8. Data and privacy
 
 tmploc keeps your data on your computer. It does not send data to a
 server. It does not need an online account.
 
-The updater, when available, will only get release information. You can
-set it to off.
+tmploc uses these locations:
 
-## 9. Removal
+| Location                        | Content                         |
+| ------------------------------- | ------------------------------- |
+| `~/.config/tmploc/`             | Settings.                       |
+| `~/.local/share/tmploc/`        | Usage history (SQLite).         |
+| `~/.local/state/tmploc/`        | Log file of the daemon.         |
 
-When you remove tmploc, your configuration and your data stay on your
-computer. To remove them also, delete these directories:
+To remove the usage history, run the command "Clear Usage History".
+
+## 9. Problems
+
+1. Run `tmploc status`. Make sure that the daemon operates.
+2. Read the log file `~/.local/state/tmploc/tmploc.log`.
+3. To get more log data, stop the daemon and run it in a terminal:
+
+   ```sh
+   tmploc quit
+   TMPLOC_LOG=debug tmploc daemon
+   ```
+
+## 10. Removal
+
+1. Stop the daemon:
+
+   ```sh
+   tmploc quit
+   ```
+
+2. Delete the program `~/.local/bin/tmploc`.
+3. Remove the `tmploc` lines from your Hyprland configuration.
+
+Your settings and your data stay on your computer. To remove them also,
+delete these directories:
 
 - `~/.config/tmploc/`
 - `~/.local/share/tmploc/`
+- `~/.local/state/tmploc/`
 
 > **CAUTION:** When you delete these directories, you lose your
 > settings, your quicklinks and your usage history. You cannot get them
 > back.
 
-Also remove the `tmploc` line from your Hyprland configuration.
-
-## 10. License
+## 11. License
 
 The license is not decided at this time.
