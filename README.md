@@ -30,6 +30,7 @@ These features are available:
 - Search for files and directories in the locations that you set.
 - A calculator in the search field.
 - Unit conversion in the search field.
+- An emoji picker.
 - Quicklinks. A quicklink is a shortcut to a web address or to a local
   path.
 - Search for built-in tmploc commands.
@@ -133,7 +134,8 @@ items, your quicklinks and the tmploc commands.
 | Ctrl + Shift + F       | Adds the result to the favorites, or removes it. |
 | Ctrl + Shift + Up, Down | Moves a favorite up or down.                 |
 | Ctrl + Up, Ctrl + Down | Shows a previous or a next query.             |
-| Escape                 | Closes the action panel or the launcher.      |
+| Escape                 | Closes the action panel or the view, then the launcher. |
+| Backspace              | In an empty view, goes back to the main search. |
 
 ### 6.3. Search
 
@@ -151,6 +153,9 @@ items, your quicklinks and the tmploc commands.
 - **Quicklinks:** Type the title or an alias of the quicklink.
 - **Commands:** Type the name of a tmploc command, for example
   `settings`.
+- **Emoji:** Run the command "Search Emoji", then type the name or the
+  shortcode of an emoji. Push Enter to copy the emoji. Push Escape to go
+  back to the main search.
 
 Some commands, for example "Clear Usage History", need a second Enter.
 
@@ -168,6 +173,7 @@ terminal:
 | `tmploc reload`  | Reads the settings, the theme and the applications again. |
 | `tmploc status`  | Shows the status of the daemon.                |
 | `tmploc quit`    | Stops the daemon.                              |
+| `tmploc emoji`   | Opens the launcher in the emoji view.          |
 | `tmploc daemon`  | Runs the daemon in the terminal.               |
 
 If the daemon does not operate, `tmploc toggle` and `tmploc show` start

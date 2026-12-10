@@ -7,6 +7,7 @@
 pub mod apps;
 pub mod calculator;
 pub mod commands;
+pub mod emoji;
 pub mod files;
 pub mod quicklinks;
 pub mod units;

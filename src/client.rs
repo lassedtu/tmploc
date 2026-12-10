@@ -25,12 +25,17 @@ pub fn run(request: Request, no_layer_shell: bool) -> ExitCode {
                 eprintln!("tmploc is not running");
                 return ExitCode::FAILURE;
             }
-            Request::Toggle | Request::Show => {
+            Request::Toggle | Request::Show | Request::Emoji => {
                 if let Err(e) = start_daemon(no_layer_shell) {
                     eprintln!("tmploc: cannot start the daemon: {e}");
                     return ExitCode::FAILURE;
                 }
-                match ipc::send(&socket, Request::Show) {
+                let request = if request == Request::Toggle {
+                    Request::Show
+                } else {
+                    request
+                };
+                match ipc::send(&socket, request) {
                     Ok(reply) => reply,
                     Err(e) => {
                         eprintln!("tmploc: the daemon does not answer: {e}");

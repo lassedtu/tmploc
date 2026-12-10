@@ -16,6 +16,8 @@ use crate::storage::UserData;
 pub enum Icon {
     Gio(gio::Icon),
     Named(&'static str),
+    /// A character drawn as the icon, for example an emoji.
+    Text(String),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -27,6 +29,7 @@ pub enum Category {
     Command,
     Folder,
     File,
+    Emoji,
 }
 
 impl Category {
@@ -44,6 +47,33 @@ impl Category {
             Self::Command => "Command",
             Self::Folder => "Folder",
             Self::File => "File",
+            Self::Emoji => "Emoji",
+        }
+    }
+}
+
+/// A view of the launcher. The main view searches everything; the other
+/// views search one kind of item.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum View {
+    #[default]
+    Main,
+    Emoji,
+}
+
+impl View {
+    /// The label left of the search field. The main view has none.
+    pub fn label(self) -> Option<&'static str> {
+        match self {
+            Self::Main => None,
+            Self::Emoji => Some("Emoji"),
+        }
+    }
+
+    pub fn placeholder(self) -> &'static str {
+        match self {
+            Self::Main => "Search applications, files, commands…",
+            Self::Emoji => "Search emoji by name or :shortcode:",
         }
     }
 }
@@ -67,6 +97,8 @@ pub enum ActionKind {
     RevealPath(PathBuf),
     Copy(String),
     Builtin(Builtin),
+    /// Switches the launcher to another view.
+    OpenView(View),
     /// Removes the item from the usage history.
     Forget(String),
     AddFavorite(String),
@@ -125,6 +157,15 @@ pub struct Item {
 impl Item {
     pub fn primary(&self) -> Option<&Action> {
         self.actions.first()
+    }
+
+    /// The text of an [`Icon::Text`] icon.
+    #[cfg(test)]
+    pub fn icon_text(&self) -> Option<&str> {
+        match &self.icon {
+            Icon::Text(text) => Some(text),
+            _ => None,
+        }
     }
 }
 

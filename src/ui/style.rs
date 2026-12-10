@@ -32,6 +32,10 @@ window.tmploc-window.background {
   caret-color: @tl_accent;
 }
 
+.tmploc-search.tmploc-search-in-view {
+  padding-left: 10px;
+}
+
 .tmploc-search > text > placeholder {
   color: @tl_foreground_muted;
 }
@@ -43,6 +47,20 @@ window.tmploc-window.background {
 .tmploc-search > image {
   color: @tl_foreground_muted;
   margin-right: 4px;
+}
+
+.tmploc-view {
+  background-color: alpha(@tl_accent, 0.16);
+  color: @tl_accent;
+  border-radius: 6px;
+  padding: 2px 8px;
+  margin-left: 16px;
+  font-size: 0.85em;
+  font-weight: 600;
+}
+
+.tmploc-glyph {
+  font-size: 22px;
 }
 
 .tmploc-divider {

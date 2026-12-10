@@ -24,16 +24,19 @@ pub enum Request {
     Reload,
     Status,
     Quit,
+    /// Open the launcher in the emoji view.
+    Emoji,
 }
 
 impl Request {
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 7] = [
         Self::Toggle,
         Self::Show,
         Self::Hide,
         Self::Reload,
         Self::Status,
         Self::Quit,
+        Self::Emoji,
     ];
 
     pub fn as_str(self) -> &'static str {
@@ -44,6 +47,7 @@ impl Request {
             Self::Reload => "reload",
             Self::Status => "status",
             Self::Quit => "quit",
+            Self::Emoji => "emoji",
         }
     }
 

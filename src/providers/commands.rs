@@ -1,6 +1,6 @@
 //! Built-in tmploc commands.
 
-use crate::search::{Action, ActionKind, Builtin, Category, Icon, Item};
+use crate::search::{Action, ActionKind, Builtin, Category, Icon, Item, View};
 
 struct Spec {
     id: &'static str,
@@ -8,18 +8,33 @@ struct Spec {
     subtitle: &'static str,
     keywords: &'static [&'static str],
     icon: &'static str,
-    builtin: Builtin,
+    action: Kind,
     confirm: Option<&'static str>,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Kind {
+    Builtin(Builtin),
+    View(View),
+}
+
 const COMMANDS: &[Spec] = &[
+    Spec {
+        id: "emoji",
+        title: "Search Emoji",
+        subtitle: "Find an emoji and copy it",
+        keywords: &["emoji", "emoticon", "smiley", "symbols"],
+        icon: "face-smile",
+        action: Kind::View(View::Emoji),
+        confirm: None,
+    },
     Spec {
         id: "settings",
         title: "Open tmploc Settings",
         subtitle: "Edit ~/.config/tmploc/config.toml",
         keywords: &["config", "preferences", "configure"],
         icon: "preferences-system",
-        builtin: Builtin::OpenSettings,
+        action: Kind::Builtin(Builtin::OpenSettings),
         confirm: None,
     },
     Spec {
@@ -28,7 +43,7 @@ const COMMANDS: &[Spec] = &[
         subtitle: "Read the settings, the theme and the applications again",
         keywords: &["refresh", "restart"],
         icon: "view-refresh",
-        builtin: Builtin::Reload,
+        action: Kind::Builtin(Builtin::Reload),
         confirm: None,
     },
     Spec {
@@ -37,7 +52,7 @@ const COMMANDS: &[Spec] = &[
         subtitle: "Scan the file search locations again",
         keywords: &["files", "index", "rescan"],
         icon: "system-search",
-        builtin: Builtin::RebuildFileIndex,
+        action: Kind::Builtin(Builtin::RebuildFileIndex),
         confirm: None,
     },
     Spec {
@@ -46,7 +61,7 @@ const COMMANDS: &[Spec] = &[
         subtitle: "Forget recent items and past queries",
         keywords: &["recent", "frequent", "forget", "privacy"],
         icon: "edit-clear-all",
-        builtin: Builtin::ClearHistory,
+        action: Kind::Builtin(Builtin::ClearHistory),
         confirm: Some("Push Enter again to clear the history"),
     },
     Spec {
@@ -55,7 +70,7 @@ const COMMANDS: &[Spec] = &[
         subtitle: "Stop the background process",
         keywords: &["exit", "stop", "daemon"],
         icon: "application-exit",
-        builtin: Builtin::Quit,
+        action: Kind::Builtin(Builtin::Quit),
         confirm: None,
     },
 ];
@@ -70,8 +85,11 @@ pub fn items() -> Vec<Item> {
             icon: Icon::Named(spec.icon),
             category: Category::Command,
             keywords: spec.keywords.iter().map(|k| (*k).to_owned()).collect(),
-            actions: vec![Action::new("Run", ActionKind::Builtin(spec.builtin))],
-            track_usage: spec.confirm.is_none() && spec.builtin != Builtin::Quit,
+            actions: vec![match spec.action {
+                Kind::Builtin(b) => Action::new("Run", ActionKind::Builtin(b)),
+                Kind::View(v) => Action::new("Open", ActionKind::OpenView(v)),
+            }],
+            track_usage: spec.confirm.is_none() && spec.action != Kind::Builtin(Builtin::Quit),
             confirm: spec.confirm.map(String::from),
             sensitive: false,
             section: "",

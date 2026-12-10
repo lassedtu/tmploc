@@ -14,6 +14,7 @@ Commands:
   reload    Read the settings, the theme and the applications again
   status    Show the status of the daemon
   quit      Stop the daemon
+  emoji     Open the launcher in the emoji view
   daemon    Run the daemon in the foreground
 
 Options:
@@ -68,7 +69,8 @@ where
             "-h" | "--help" | "help" => return Ok(Command::Help),
             "-V" | "--version" => return Ok(Command::Version),
             "--no-layer-shell" => no_layer_shell = true,
-            name @ ("daemon" | "toggle" | "show" | "hide" | "reload" | "status" | "quit") => {
+            name @ ("daemon" | "toggle" | "show" | "hide" | "reload" | "status" | "quit"
+            | "emoji") => {
                 if command.is_some() {
                     return Err(ParseError::TooManyCommands(arg));
                 }

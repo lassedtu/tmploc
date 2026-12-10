@@ -18,7 +18,7 @@ use gtk4_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
 use crate::config::{self, Config};
 use crate::ipc::{Reply, Request};
 use crate::providers::{self, Catalog, files};
-use crate::search::{ActionKind, Builtin, Icon, Item};
+use crate::search::{ActionKind, Builtin, Icon, Item, View};
 use crate::storage::{self, Storage, Usage, UserData};
 use crate::{actions, hyprland, paths, theme};
 
@@ -29,6 +29,7 @@ pub const LAYER_NAMESPACE: &str = "tmploc";
 /// Rebuild the file index on show if it is older than this.
 const INDEX_MAX_AGE: Duration = Duration::from_secs(10 * 60);
 const FILE_RESULTS: usize = 30;
+const EMOJI_RESULTS: usize = 240;
 const FILE_SEARCH_DELAY: Duration = Duration::from_millis(60);
 const RELOAD_DELAY: Duration = Duration::from_millis(250);
 
@@ -36,6 +37,7 @@ struct Widgets {
     window: gtk4::ApplicationWindow,
     root: gtk4::Overlay,
     entry: gtk4::Entry,
+    view_label: gtk4::Label,
     list: gtk4::ListBox,
     scroll: gtk4::ScrolledWindow,
     status: gtk4::Label,
@@ -74,6 +76,7 @@ struct State {
     monitors: Vec<gio::FileMonitor>,
     /// The accent color, for match highlights.
     accent: String,
+    view: View,
 }
 
 pub struct Launcher {
@@ -136,6 +139,7 @@ impl Launcher {
                 apps_timer: None,
                 monitors: Vec::new(),
                 accent: String::new(),
+                view: View::Main,
             }),
             layer_shell,
             started: Instant::now(),
@@ -164,6 +168,11 @@ impl Launcher {
             }
             Request::Show => {
                 self.show();
+                Reply::Ok(String::new())
+            }
+            Request::Emoji => {
+                self.show();
+                self.set_view(View::Emoji);
                 Reply::Ok(String::new())
             }
             Request::Hide => {
@@ -201,8 +210,7 @@ impl Launcher {
                 .clone()
                 .map(|e| (format!("Settings error: {e}"), true));
         }
-        self.set_query("");
-        self.refresh_results();
+        self.set_view(View::Main);
         self.w.window.present();
         self.w.entry.grab_focus();
 
@@ -494,20 +502,51 @@ impl Launcher {
         self.suppress_change.set(false);
     }
 
+    /// Switches the view, clears the query and shows the new results.
+    fn set_view(self: &Rc<Self>, view: View) {
+        self.state.borrow_mut().view = view;
+        match view.label() {
+            Some(label) => {
+                self.w.view_label.set_text(label);
+                self.w.view_label.set_visible(true);
+                self.w.entry.set_primary_icon_name(None);
+                self.w.entry.add_css_class("tmploc-search-in-view");
+            }
+            None => {
+                self.w.view_label.set_visible(false);
+                self.w.entry.remove_css_class("tmploc-search-in-view");
+                self.w
+                    .entry
+                    .set_primary_icon_name(Some("system-search-symbolic"));
+            }
+        }
+        self.w.entry.set_placeholder_text(Some(view.placeholder()));
+        self.close_actions();
+        self.set_query("");
+        self.refresh_results();
+        self.w.entry.grab_focus();
+    }
+
     fn refresh_results(self: &Rc<Self>) {
         let query = self.w.entry.text().to_string();
         let (generation, search_files) = {
             let mut st = self.state.borrow_mut();
             st.generation += 1;
             st.armed = None;
-            let mut results = if query.trim().is_empty() {
-                st.catalog.empty_view(&st.config, &st.user)
-            } else {
-                st.catalog.search(&query, &st.config, &st.user)
+            let view = st.view;
+            let mut results = match view {
+                View::Main if query.trim().is_empty() => {
+                    st.catalog.empty_view(&st.config, &st.user)
+                }
+                View::Main => st.catalog.search(&query, &st.config, &st.user),
+                View::Emoji => providers::emoji::search(&query, &st.user, EMOJI_RESULTS),
             };
-            results.truncate(st.config.launcher.max_results);
+            if view == View::Main {
+                results.truncate(st.config.launcher.max_results);
+            }
             st.results = results;
-            let search_files = st.config.providers.files
+            let search_files = view == View::Main
+                && st.config.providers.files
                 && query.trim().chars().count() >= st.config.search.file_min_chars;
             (st.generation, search_files)
         };
@@ -532,7 +571,14 @@ impl Launcher {
             } else {
                 query.indices(&item.title)
             };
-            list.append(&build_row(item, armed, &highlight, &st.accent));
+            let show_category = st.view == View::Main;
+            list.append(&build_row(
+                item,
+                armed,
+                &highlight,
+                &st.accent,
+                show_category,
+            ));
         }
         let count = st.results.len();
         drop(st);
@@ -646,6 +692,10 @@ impl Launcher {
                 Ok(AfterAction::Hide)
             }
             ActionKind::Builtin(builtin) => self.run_builtin(*builtin),
+            ActionKind::OpenView(view) => {
+                self.set_view(*view);
+                Ok(AfterAction::Stay)
+            }
             ActionKind::Forget(id) => {
                 self.forget(id);
                 Ok(AfterAction::Refresh)
@@ -811,7 +861,11 @@ impl Launcher {
     fn record_query(&self, item: &Item) {
         let query = self.w.entry.text().trim().to_owned();
         let mut st = self.state.borrow_mut();
-        if query.is_empty() || !st.config.search.query_history || item.sensitive {
+        if query.is_empty()
+            || !st.config.search.query_history
+            || item.sensitive
+            || st.view != View::Main
+        {
             return;
         }
         if let Some(storage) = &st.storage
@@ -1005,9 +1059,19 @@ impl Launcher {
             Key::Escape => {
                 if panel {
                     self.close_actions();
-                } else {
+                } else if self.state.borrow().view == View::Main {
                     self.hide();
+                } else {
+                    self.set_view(View::Main);
                 }
+                true
+            }
+            Key::BackSpace
+                if !panel
+                    && self.w.entry.text().is_empty()
+                    && self.state.borrow().view != View::Main =>
+            {
+                self.set_view(View::Main);
                 true
             }
             Key::Up | Key::KP_Up => {
@@ -1193,6 +1257,16 @@ fn highlight_markup(text: &str, highlight: &[usize], accent: &str) -> String {
     markup
 }
 
+fn icon_widget(icon: &Icon) -> gtk4::Widget {
+    if let Icon::Text(text) = icon {
+        let label = gtk4::Label::new(Some(text));
+        label.add_css_class("tmploc-glyph");
+        label.set_size_request(28, 28);
+        return label.upcast();
+    }
+    icon_image(icon).upcast()
+}
+
 fn icon_image(icon: &Icon) -> gtk4::Image {
     const FALLBACK: &str = "application-x-executable";
     let theme = gdk::Display::default().map(|d| gtk4::IconTheme::for_display(&d));
@@ -1210,15 +1284,22 @@ fn icon_image(icon: &Icon) -> gtk4::Image {
             gtk4::Image::from_icon_name(FALLBACK)
         }
         (Icon::Named(name), _) => gtk4::Image::from_icon_name(name),
+        (Icon::Text(_), _) => gtk4::Image::from_icon_name(FALLBACK),
     };
     image.set_pixel_size(28);
     image
 }
 
-fn build_row(item: &Item, armed: bool, highlight: &[usize], accent: &str) -> gtk4::ListBoxRow {
+fn build_row(
+    item: &Item,
+    armed: bool,
+    highlight: &[usize],
+    accent: &str,
+    show_category: bool,
+) -> gtk4::ListBoxRow {
     let row_box = gtk4::Box::new(gtk4::Orientation::Horizontal, 12);
 
-    let image = icon_image(&item.icon);
+    let image = icon_widget(&item.icon);
     row_box.append(&image);
 
     let text = gtk4::Box::new(gtk4::Orientation::Vertical, 1);
@@ -1261,10 +1342,12 @@ fn build_row(item: &Item, armed: bool, highlight: &[usize], accent: &str) -> gtk
     }
     row_box.append(&text);
 
-    let category = gtk4::Label::new(Some(item.category.label()));
-    category.add_css_class("tmploc-category");
-    category.set_valign(gtk4::Align::Center);
-    row_box.append(&category);
+    if show_category {
+        let category = gtk4::Label::new(Some(item.category.label()));
+        category.add_css_class("tmploc-category");
+        category.set_valign(gtk4::Align::Center);
+        row_box.append(&category);
+    }
 
     let row = gtk4::ListBoxRow::new();
     row.set_child(Some(&row_box));
@@ -1325,6 +1408,15 @@ fn build_widgets(app: &gtk4::Application, layer_shell: bool) -> Widgets {
     entry.set_has_frame(false);
     entry.add_css_class("tmploc-search");
 
+    let view_label = gtk4::Label::new(None);
+    view_label.add_css_class("tmploc-view");
+    view_label.set_valign(gtk4::Align::Center);
+    view_label.set_visible(false);
+    let search_row = gtk4::Box::new(gtk4::Orientation::Horizontal, 0);
+    search_row.append(&view_label);
+    search_row.append(&entry);
+    entry.set_hexpand(true);
+
     let divider = gtk4::Box::new(gtk4::Orientation::Horizontal, 0);
     divider.add_css_class("tmploc-divider");
 
@@ -1368,7 +1460,7 @@ fn build_widgets(app: &gtk4::Application, layer_shell: bool) -> Widgets {
     footer.append(&key_cap("Ctrl K"));
 
     let column = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
-    column.append(&entry);
+    column.append(&search_row);
     column.append(&divider);
     column.append(&scroll);
     column.append(&footer);
@@ -1405,6 +1497,7 @@ fn build_widgets(app: &gtk4::Application, layer_shell: bool) -> Widgets {
         window,
         root,
         entry,
+        view_label,
         list,
         scroll,
         status,
