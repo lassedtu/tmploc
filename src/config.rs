@@ -24,6 +24,7 @@ pub struct Config {
     pub currency: CurrencyConfig,
     pub pomodoro: PomodoroConfig,
     pub web_search: WebSearchConfig,
+    pub extensions: ExtensionsConfig,
     pub snippets: Vec<Snippet>,
     /// User-defined commands. In the file, each is a `[[commands]]` table.
     #[serde(rename = "commands")]
@@ -47,6 +48,7 @@ impl Default for Config {
             currency: CurrencyConfig::default(),
             pomodoro: PomodoroConfig::default(),
             web_search: WebSearchConfig::default(),
+            extensions: ExtensionsConfig::default(),
             snippets: Vec::new(),
             scripts: Vec::new(),
             aliases: BTreeMap::new(),
@@ -254,6 +256,24 @@ pub struct CurrencyConfig {
     /// The currency for queries without a target, for example "DKK".
     /// Empty: the currency of the locale.
     pub default: String,
+}
+
+#[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
+#[serde(default)]
+pub struct ExtensionsConfig {
+    /// Load the extensions in ~/.config/tmploc/extensions/.
+    pub enabled: bool,
+    /// The names of extensions not to load.
+    pub disabled: Vec<String>,
+}
+
+impl Default for ExtensionsConfig {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            disabled: Vec::new(),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
@@ -576,6 +596,10 @@ pub const TEMPLATE: &str = r##"# tmploc configuration.
 
 # [currency]
 # default = ""             # For example "DKK". Empty: from the locale.
+
+# [extensions]
+# enabled = true           # Load ~/.config/tmploc/extensions/.
+# disabled = []            # Names of extensions not to load.
 
 # [web_search]
 # engine = "duckduckgo"    # google, bing, brave, startpage, kagi, ecosia,

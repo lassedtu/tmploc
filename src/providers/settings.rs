@@ -220,6 +220,13 @@ const SPECS: &[Spec] = &[
         get: |c| s(&c.web_search.engine),
     },
     Spec {
+        key: "extensions.enabled",
+        title: "Extensions",
+        description: "Load the extensions in ~/.config/tmploc/extensions",
+        kind: Kind::Bool,
+        get: |c| b(c.extensions.enabled),
+    },
+    Spec {
         key: "clipboard.enabled",
         title: "Clipboard history",
         description: "Keep a history of the text that you copy",

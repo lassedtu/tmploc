@@ -342,3 +342,14 @@ the file format, refer to [development.md](development.md).
 
 A check downloads two small files with HTTPS: `latest.json` and its
 signature. tmploc sends no data about you or your computer.
+
+## 15. Extensions
+
+```toml
+[extensions]
+enabled = true    # Load the extensions in ~/.config/tmploc/extensions/.
+disabled = []     # The names of extensions not to load.
+```
+
+See [extensions.md](extensions.md) for the installation of extensions
+and for the extension format.

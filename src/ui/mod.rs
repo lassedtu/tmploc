@@ -31,6 +31,25 @@ const INDEX_MAX_AGE: Duration = Duration::from_secs(10 * 60);
 const FILE_RESULTS: usize = 30;
 const EMOJI_RESULTS: usize = 240;
 const PROCESS_RESULTS: usize = 200;
+/// The pause in typing before an extension provider starts.
+const EXTENSION_DELAY: Duration = Duration::from_millis(150);
+
+/// A section title that lives as long as the program. Each title is
+/// kept one time.
+fn section_name(title: &str) -> &'static str {
+    use std::sync::Mutex;
+    static NAMES: Mutex<Vec<&'static str>> = Mutex::new(Vec::new());
+    let mut names = NAMES
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    if let Some(name) = names.iter().find(|n| **n == title) {
+        return name;
+    }
+    let name: &'static str = Box::leak(title.to_owned().into_boxed_str());
+    names.push(name);
+    name
+}
+
 const FILE_SEARCH_DELAY: Duration = Duration::from_millis(60);
 const RELOAD_DELAY: Duration = Duration::from_millis(250);
 
@@ -71,6 +90,8 @@ struct State {
     /// A message for the footer, for example a launch error.
     message: Option<(String, bool)>,
     file_timer: Option<glib::SourceId>,
+    /// Starts the extension provider after a short pause in typing.
+    extension_timer: Option<glib::SourceId>,
     theme_timer: Option<glib::SourceId>,
     config_timer: Option<glib::SourceId>,
     apps_timer: Option<glib::SourceId>,
@@ -155,6 +176,7 @@ impl Launcher {
                 armed: None,
                 message: None,
                 file_timer: None,
+                extension_timer: None,
                 theme_timer: None,
                 config_timer: None,
                 apps_timer: None,
@@ -833,6 +855,20 @@ impl Launcher {
                 ),
             ),
         ];
+        if st.config.extensions.enabled {
+            let loaded = &st.catalog.extensions;
+            if loaded.extensions.is_empty() && loaded.errors.is_empty() {
+                lines.push(Line::ok("extensions", "none"));
+            }
+            for ext in &loaded.extensions {
+                lines.push(Line::ok("extension", providers::extensions::describe(ext)));
+            }
+            for (folder, error) in &loaded.errors {
+                lines.push(Line::problem("extension", format!("{folder}: {error}")));
+            }
+        } else {
+            lines.push(Line::ok("extensions", "off"));
+        }
         lines.extend(providers::diagnostics::tools(st.config.clipboard.enabled));
         lines
     }
@@ -1001,6 +1037,56 @@ impl Launcher {
         self.state.borrow_mut().file_timer = Some(id);
     }
 
+    fn schedule_extension_search(
+        self: &Rc<Self>,
+        ext: providers::extensions::Extension,
+        query: String,
+        generation: u64,
+    ) {
+        let this = Rc::clone(self);
+        let delay = ext.provider.as_ref().map_or(EXTENSION_DELAY, |p| p.delay);
+        let id = glib::timeout_add_local_once(delay, move || {
+            this.state.borrow_mut().extension_timer = None;
+            let this2 = Rc::clone(&this);
+            glib::spawn_future_local(async move {
+                let ext2 = ext.clone();
+                let result =
+                    gio::spawn_blocking(move || providers::extensions::run_provider(&ext2, &query))
+                        .await
+                        .unwrap_or_else(|_| Err("The extension stopped".into()))
+                        .and_then(|out| providers::extensions::parse_response(&out, &ext));
+                let items = result.unwrap_or_else(|e| {
+                    tracing::warn!("extension {}: {e}", ext.name);
+                    vec![providers::extensions::message_item(&ext, &e)]
+                });
+                this2.extension_ready(generation, &ext.title, items);
+            });
+        });
+        self.state.borrow_mut().extension_timer = Some(id);
+    }
+
+    /// Puts the results of an extension at the top.
+    fn extension_ready(&self, generation: u64, title: &str, items: Vec<Item>) {
+        {
+            let mut st = self.state.borrow_mut();
+            if st.generation != generation {
+                return;
+            }
+            let section = section_name(title);
+            let user = st.user.clone();
+            let found: Vec<Item> = items
+                .into_iter()
+                .map(|mut item| {
+                    item.section = section;
+                    crate::search::add_user_actions(&mut item, &user);
+                    item
+                })
+                .collect();
+            st.results.splice(0..0, found);
+        }
+        self.render(0);
+    }
+
     fn files_ready(&self, generation: u64, hits: &[files::Hit]) {
         let selected = self.selected_index();
         {
@@ -1092,7 +1178,7 @@ impl Launcher {
         let update_item = self.update_item();
         let timer_item = self.timer_item();
         let mut currency_item = self.currency_item(&query);
-        let (generation, search_files) = {
+        let (generation, search_files, extension) = {
             let mut st = self.state.borrow_mut();
             st.generation += 1;
             st.armed = None;
@@ -1139,17 +1225,33 @@ impl Launcher {
                 }
             }
             st.results = results;
+            let extension = if view == View::Main {
+                providers::extensions::match_provider(&st.catalog.extensions.extensions, &query)
+                    .map(|(ext, rest)| (ext.clone(), rest))
+            } else {
+                None
+            };
             let search_files = view == View::Main
+                && extension.is_none()
                 && st.config.providers.files
                 && query.trim().chars().count() >= st.config.search.file_min_chars;
-            (st.generation, search_files)
+            (st.generation, search_files, extension)
         };
-        if let Some(id) = self.state.borrow_mut().file_timer.take() {
-            id.remove();
+        {
+            let mut st = self.state.borrow_mut();
+            if let Some(id) = st.file_timer.take() {
+                id.remove();
+            }
+            if let Some(id) = st.extension_timer.take() {
+                id.remove();
+            }
         }
         self.render(0);
         if search_files {
             self.schedule_file_search(query.trim().to_owned(), generation);
+        }
+        if let Some((ext, rest)) = extension {
+            self.schedule_extension_search(ext, rest, generation);
         }
     }
 

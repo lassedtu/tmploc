@@ -13,6 +13,7 @@ pub mod currency;
 pub mod devtools;
 pub mod diagnostics;
 pub mod emoji;
+pub mod extensions;
 pub mod files;
 pub mod notes;
 pub mod processes;
@@ -48,6 +49,9 @@ pub struct Catalog {
     pub scripts: Vec<Item>,
     pub system: Vec<Item>,
     pub ssh: Vec<Item>,
+    /// The loaded extensions and the errors.
+    pub extensions: extensions::Loaded,
+    pub extension_commands: Vec<Item>,
     /// Open windows and workspaces. Read again each time the launcher opens.
     pub windows: Vec<Item>,
     script_configs: Vec<crate::config::Script>,
@@ -86,8 +90,22 @@ impl Catalog {
             } else {
                 Vec::new()
             },
-            script_configs: config.scripts.clone(),
+            script_configs: Vec::new(),
+            extensions: extensions::Loaded::default(),
+            extension_commands: Vec::new(),
         }
+        .with_extensions(config)
+    }
+
+    fn with_extensions(mut self, config: &Config) -> Self {
+        self.script_configs.clone_from(&config.scripts);
+        if config.extensions.enabled {
+            self.extensions = extensions::load(&extensions::dir(), &config.extensions.disabled);
+            self.extension_commands = extensions::command_items(&self.extensions.extensions);
+            self.script_configs
+                .extend(extensions::query_scripts(&self.extensions.extensions));
+        }
+        self
     }
 
     fn all(&self) -> impl Iterator<Item = &Item> {
@@ -99,6 +117,7 @@ impl Catalog {
             .chain(&self.snippets)
             .chain(&self.system)
             .chain(&self.ssh)
+            .chain(&self.extension_commands)
             .chain(&self.commands)
     }
 

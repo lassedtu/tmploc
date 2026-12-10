@@ -38,6 +38,9 @@ These features are available:
 - A Pomodoro timer.
 - Snippets. A snippet is a text that you use frequently.
 - Custom commands. A custom command runs a program that you set.
+- Extensions. An extension adds commands and search results. This
+  repository has extensions for GitHub, calendars and Claude. See
+  [docs/extensions.md](docs/extensions.md).
 - System commands: lock, suspend, log out, reboot and shut down.
 - A process manager.
 - System information: CPU, memory, disk, network, battery and
@@ -262,6 +265,11 @@ items, your quicklinks and the tmploc commands.
   Enter to open a terminal with `ssh` and the alias. Ctrl + C copies the
   command. tmploc also reads the files of `Include` lines. Host
   patterns, for example `Host *`, do not show.
+- **Extensions:** An extension can have a keyword, for example `gh`
+  for GitHub. Type the keyword, a space and a query. The results of the
+  extension show at the top. Search for the name of an extension, for
+  example "GitHub", to see its keyword. See
+  [docs/extensions.md](docs/extensions.md).
 - **Web search:** The last result for each query is "Search DuckDuckGo
   for ...". Push Enter on it to open the search in the browser. tmploc
   sends nothing to the search engine before you push Enter. You can
@@ -381,6 +389,13 @@ tmploc uses the network only for these two functions:
 These requests send no data about you. When you push Enter on the web
 search result, your browser opens the search engine with your query.
 tmploc itself does not send it.
+
+Extensions are separate programs that you install. tmploc gives an
+extension only the queries that start with its keyword. An extension
+can use the network: read its README. The GitHub extension uses the
+GitHub CLI. The calendar extension reads only files on your computer.
+The Claude extension sends your question to Anthropic only when you
+push Enter.
 
 tmploc uses these locations:
 

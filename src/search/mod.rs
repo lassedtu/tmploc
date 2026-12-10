@@ -45,6 +45,7 @@ pub enum Category {
     Note,
     Ssh,
     Developer,
+    Extension,
     Web,
 }
 
@@ -72,6 +73,7 @@ impl Category {
             Self::Ssh => "SSH",
             Self::Developer => "Developer",
             Self::Web => "Web",
+            Self::Extension => "Extension",
             Self::Snippet => "Snippet",
             Self::Script => "Script",
             Self::System => "System",
