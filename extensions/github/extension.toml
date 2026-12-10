@@ -1,0 +1,26 @@
+# GitHub for tmploc. It uses the GitHub CLI (gh) and its login.
+# Install gh and run "gh auth login" first.
+api = 1
+name = "github"
+title = "GitHub"
+description = "Notifications, pull requests and repositories"
+icon = "./github.svg"
+
+[[commands]]
+title = "GitHub Notifications"
+subtitle = "Open the notifications page"
+command = ["xdg-open", "https://github.com/notifications"]
+keywords = ["github", "inbox"]
+
+[[commands]]
+title = "GitHub Pull Requests"
+subtitle = "Open your pull requests"
+command = ["xdg-open", "https://github.com/pulls"]
+keywords = ["github", "pr", "review"]
+
+[provider]
+keyword = "gh"
+command = ["./provider.sh"]
+timeout_ms = 8000
+# GitHub limits searches, so wait for a pause in typing.
+delay_ms = 500

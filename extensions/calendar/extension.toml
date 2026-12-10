@@ -1,0 +1,12 @@
+# Calendar for tmploc. It reads iCalendar (.ics) files on this
+# computer, so it needs no account. Sync tools such as vdirsyncer can
+# keep these files up to date.
+api = 1
+name = "calendar"
+title = "Calendar"
+description = "Upcoming events from .ics files"
+
+[provider]
+keyword = "cal"
+command = ["python3", "-I", "./provider.py"]
+timeout_ms = 4000

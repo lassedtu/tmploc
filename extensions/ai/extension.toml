@@ -1,0 +1,11 @@
+# Ask Claude from tmploc. The question goes to the Claude API only when
+# you push Enter. See README.md for the sign-in.
+api = 1
+name = "ai"
+title = "Ask Claude"
+description = "Ask a question and get a short answer"
+
+[provider]
+keyword = "ai"
+command = ["./provider.sh"]
+timeout_ms = 1000
