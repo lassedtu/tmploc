@@ -184,6 +184,13 @@ const SPECS: &[Spec] = &[
         get: |c| b(c.providers.windows),
     },
     Spec {
+        key: "providers.ssh",
+        title: "SSH hosts",
+        description: "Show the hosts in ~/.ssh/config",
+        kind: Kind::Bool,
+        get: |c| b(c.providers.ssh),
+    },
+    Spec {
         key: "clipboard.enabled",
         title: "Clipboard history",
         description: "Keep a history of the text that you copy",

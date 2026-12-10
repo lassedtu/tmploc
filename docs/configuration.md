@@ -49,6 +49,7 @@ system = true      # Lock, suspend, log out, reboot and shut down.
 windows = true     # Open windows and workspaces.
 currency = true    # Currency conversion. Downloads exchange rates.
 color = true       # Color conversion for queries such as #ff8800.
+ssh = true         # The hosts in ~/.ssh/config.
 ```
 
 ## 3. Search

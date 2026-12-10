@@ -95,6 +95,8 @@ pub struct ProvidersConfig {
     pub currency: bool,
     /// Color conversion for queries such as #ff8800.
     pub color: bool,
+    /// The hosts in ~/.ssh/config.
+    pub ssh: bool,
 }
 
 impl Default for ProvidersConfig {
@@ -110,6 +112,7 @@ impl Default for ProvidersConfig {
             windows: true,
             currency: true,
             color: true,
+            ssh: true,
         }
     }
 }
@@ -512,6 +515,7 @@ pub const TEMPLATE: &str = r##"# tmploc configuration.
 # windows = true            # Open windows and workspaces.
 # currency = true           # Currency conversion (downloads exchange rates).
 # color = true              # Color conversion for queries such as #ff8800.
+# ssh = true                # The hosts in ~/.ssh/config.
 
 # [search]
 # use_history = true

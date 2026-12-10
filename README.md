@@ -48,6 +48,7 @@ These features are available:
   screen.
 - Currency conversion with the daily rates of the European Central Bank.
 - An updater that examines the signature of each release.
+- SSH shortcuts for the hosts in `~/.ssh/config`.
 - Window management on Hyprland: find, focus, move, float and close
   windows, and go to a workspace.
 - Quicklinks. A quicklink is a shortcut to a web address or to a local
@@ -254,6 +255,10 @@ items, your quicklinks and the tmploc commands.
 - **Custom commands:** Type the title or an alias of the command. If
   the command needs a value, type the alias, a space and the value, for
   example `gh tmploc`.
+- **SSH hosts:** Type the alias of a host in `~/.ssh/config`. Push
+  Enter to open a terminal with `ssh` and the alias. Ctrl + C copies the
+  command. tmploc also reads the files of `Include` lines. Host
+  patterns, for example `Host *`, do not show.
 - **System commands:** Type `lock`, `suspend`, `log out`, `reboot` or
   `shut down`. On Omarchy, tmploc uses the Omarchy scripts. On other
   systems, it uses `systemctl` and `loginctl`.

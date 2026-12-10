@@ -43,6 +43,7 @@ pub enum Category {
     Setting,
     Color,
     Note,
+    Ssh,
 }
 
 impl Category {
@@ -66,6 +67,7 @@ impl Category {
             Self::Setting => "Setting",
             Self::Color => "Color",
             Self::Note => "Note",
+            Self::Ssh => "SSH",
             Self::Snippet => "Snippet",
             Self::Script => "Script",
             Self::System => "System",
