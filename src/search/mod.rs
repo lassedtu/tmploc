@@ -18,6 +18,8 @@ pub enum Icon {
     Named(&'static str),
     /// A character drawn as the icon, for example an emoji.
     Text(String),
+    /// A color swatch (red, green, blue).
+    Color(u8, u8, u8),
 }
 
 /// The order breaks ties between results with the same score.
@@ -39,6 +41,7 @@ pub enum Category {
     Clipboard,
     Process,
     Setting,
+    Color,
 }
 
 impl Category {
@@ -60,6 +63,7 @@ impl Category {
             Self::Clipboard => "Clipboard",
             Self::Process => "Process",
             Self::Setting => "Setting",
+            Self::Color => "Color",
             Self::Snippet => "Snippet",
             Self::Script => "Script",
             Self::System => "System",
@@ -118,6 +122,7 @@ pub enum Builtin {
     RebuildFileIndex,
     ClearHistory,
     ClearClipboard,
+    PickColor,
     CheckUpdate,
     InstallUpdate,
     SkipUpdate,

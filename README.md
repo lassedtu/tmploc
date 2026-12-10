@@ -40,6 +40,8 @@ These features are available:
 - A process manager.
 - A settings view for common settings.
 - Diagnostics: the status of tmploc and a report that you can copy.
+- Color tools: convert HEX, RGB and HSL, and pick a color from the
+  screen.
 - Currency conversion with the daily rates of the European Central Bank.
 - An updater that examines the signature of each release.
 - Window management on Hyprland: find, focus, move, float and close
@@ -215,6 +217,11 @@ items, your quicklinks and the tmploc commands.
   (`dollars`, `euros`). If you do not type a target currency, tmploc
   uses the currency of your locale. tmploc knows the 30 currencies that
   the European Central Bank publishes rates for.
+- **Colors:** Type a color, for example `#ff8800`,
+  `rgb(255, 136, 0)` or `hsl(32, 100%, 50%)`. tmploc shows the color in
+  HEX, RGB and HSL, and its contrast with white and black. Push Enter to
+  copy a format. The command "Pick Color" picks a color from the screen
+  (it needs `hyprpicker`).
 - **Files:** Type two or more letters of a file name. To search the
   full path, type a `/` in the query, for example `docs/report`.
 - **Quicklinks:** Type the title or an alias of the quicklink.

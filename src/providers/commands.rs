@@ -47,6 +47,15 @@ const COMMANDS: &[Spec] = &[
         confirm: None,
     },
     Spec {
+        id: "pick-color",
+        title: "Pick Color",
+        subtitle: "Pick a color from the screen",
+        keywords: &["color", "colour", "picker", "eyedropper", "hex"],
+        icon: "color-select",
+        action: Kind::Builtin(Builtin::PickColor),
+        confirm: None,
+    },
+    Spec {
         id: "processes",
         title: "Manage Processes",
         subtitle: "Find a running program and stop it",

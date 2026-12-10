@@ -1335,6 +1335,32 @@ impl Launcher {
                 self.set_message("Clipboard history cleared", false);
                 Ok(AfterAction::Stay)
             }
+            Builtin::PickColor => {
+                if paths::find_program("hyprpicker").is_none() {
+                    return Err(
+                        "Pick Color needs hyprpicker. Install the hyprpicker package".into(),
+                    );
+                }
+                let this = Rc::clone(self);
+                glib::spawn_future_local(async move {
+                    // Wait until the launcher is hidden, so that it is not
+                    // in the picture.
+                    glib::timeout_future(std::time::Duration::from_millis(150)).await;
+                    let result = gio::spawn_blocking(providers::color::pick)
+                        .await
+                        .unwrap_or_else(|_| Err("The color picker stopped".into()));
+                    match result {
+                        Ok(Some(hex)) => {
+                            this.show();
+                            this.w.entry.set_text(&hex);
+                            this.w.entry.set_position(-1);
+                        }
+                        Ok(None) => {}
+                        Err(e) => actions::notify("tmploc", &e, true),
+                    }
+                });
+                Ok(AfterAction::Hide)
+            }
             Builtin::CheckUpdate => {
                 self.check_for_update(true);
                 Ok(AfterAction::Stay)
@@ -1813,6 +1839,57 @@ fn highlight_markup(text: &str, highlight: &[usize], accent: &str) -> String {
 }
 
 fn icon_widget(icon: &Icon) -> gtk4::Widget {
+    if let Icon::Color(r, g, b) = *icon {
+        let swatch = gtk4::DrawingArea::new();
+        swatch.set_content_width(28);
+        swatch.set_content_height(28);
+        swatch.set_valign(gtk4::Align::Center);
+        swatch.set_draw_func(move |_, cr, w, h| {
+            let (w, h) = (f64::from(w), f64::from(h));
+            let radius = 7.0;
+            cr.new_sub_path();
+            cr.arc(
+                w - radius,
+                radius,
+                radius,
+                -std::f64::consts::FRAC_PI_2,
+                0.0,
+            );
+            cr.arc(
+                w - radius,
+                h - radius,
+                radius,
+                0.0,
+                std::f64::consts::FRAC_PI_2,
+            );
+            cr.arc(
+                radius,
+                h - radius,
+                radius,
+                std::f64::consts::FRAC_PI_2,
+                std::f64::consts::PI,
+            );
+            cr.arc(
+                radius,
+                radius,
+                radius,
+                std::f64::consts::PI,
+                1.5 * std::f64::consts::PI,
+            );
+            cr.close_path();
+            cr.set_source_rgb(
+                f64::from(r) / 255.0,
+                f64::from(g) / 255.0,
+                f64::from(b) / 255.0,
+            );
+            let _ = cr.fill_preserve();
+            // A thin outline, so that colors near the background show.
+            cr.set_source_rgba(0.5, 0.5, 0.5, 0.45);
+            cr.set_line_width(1.0);
+            let _ = cr.stroke();
+        });
+        return swatch.upcast();
+    }
     if let Icon::Text(text) = icon {
         let label = gtk4::Label::new(Some(text));
         label.add_css_class("tmploc-glyph");
@@ -1839,7 +1916,7 @@ fn icon_image(icon: &Icon) -> gtk4::Image {
             gtk4::Image::from_icon_name(FALLBACK)
         }
         (Icon::Named(name), _) => gtk4::Image::from_icon_name(name),
-        (Icon::Text(_), _) => gtk4::Image::from_icon_name(FALLBACK),
+        (Icon::Text(_) | Icon::Color(..), _) => gtk4::Image::from_icon_name(FALLBACK),
     };
     image.set_pixel_size(28);
     image

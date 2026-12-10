@@ -139,6 +139,13 @@ const SPECS: &[Spec] = &[
         get: |c| b(c.providers.currency),
     },
     Spec {
+        key: "providers.color",
+        title: "Color conversion",
+        description: "Convert colors such as #ff8800 or rgb(255, 136, 0)",
+        kind: Kind::Bool,
+        get: |c| b(c.providers.color),
+    },
+    Spec {
         key: "currency.default",
         title: "Default currency",
         description: "The target currency if a query has none",

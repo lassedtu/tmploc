@@ -7,6 +7,7 @@
 pub mod apps;
 pub mod calculator;
 pub mod clipboard;
+pub mod color;
 pub mod commands;
 pub mod currency;
 pub mod diagnostics;
@@ -140,6 +141,9 @@ impl Catalog {
         {
             item.section = "Conversion";
             results.push(item);
+        }
+        if config.providers.color {
+            results.extend(color::items(query));
         }
         for mut item in scripts::query_items(&self.script_configs, query) {
             item.section = "Results";

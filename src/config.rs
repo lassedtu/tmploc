@@ -91,6 +91,8 @@ pub struct ProvidersConfig {
     pub windows: bool,
     /// Currency conversion. Downloads exchange rates when you use it.
     pub currency: bool,
+    /// Color conversion for queries such as #ff8800.
+    pub color: bool,
 }
 
 impl Default for ProvidersConfig {
@@ -105,6 +107,7 @@ impl Default for ProvidersConfig {
             system: true,
             windows: true,
             currency: true,
+            color: true,
         }
     }
 }
@@ -482,6 +485,7 @@ pub const TEMPLATE: &str = r##"# tmploc configuration.
 # system = true             # Lock, log out, suspend, reboot, shut down.
 # windows = true            # Open windows and workspaces.
 # currency = true           # Currency conversion (downloads exchange rates).
+# color = true              # Color conversion for queries such as #ff8800.
 
 # [search]
 # use_history = true
