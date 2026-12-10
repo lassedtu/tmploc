@@ -19,6 +19,7 @@ pub struct Config {
     pub theme: ThemeConfig,
     pub files: FilesConfig,
     pub quicklinks: Vec<Quicklink>,
+    pub clipboard: ClipboardConfig,
     /// More names for applications. The key is the application name or
     /// its desktop id, for example `firefox` or `org.gnome.Nautilus`.
     pub aliases: BTreeMap<String, Vec<String>>,
@@ -33,6 +34,7 @@ impl Default for Config {
             theme: ThemeConfig::default(),
             files: FilesConfig::default(),
             quicklinks: default_quicklinks(),
+            clipboard: ClipboardConfig::default(),
             aliases: BTreeMap::new(),
         }
     }
@@ -185,6 +187,33 @@ impl FilesConfig {
 }
 
 #[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
+#[serde(default)]
+pub struct ClipboardConfig {
+    /// Keep a history of copied text. Off by default.
+    pub enabled: bool,
+    /// The maximum number of entries.
+    pub max_items: usize,
+    /// Entries older than this are deleted.
+    pub retention_days: u32,
+    /// Longer texts are not saved.
+    pub max_chars: usize,
+    /// Texts that contain one of these (case does not matter) are not saved.
+    pub ignore: Vec<String>,
+}
+
+impl Default for ClipboardConfig {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            max_items: 200,
+            retention_days: 7,
+            max_chars: 20_000,
+            ignore: vec!["-----BEGIN".into(), "PRIVATE KEY".into()],
+        }
+    }
+}
+
+#[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
 pub struct Quicklink {
     pub title: String,
     /// A URL (`https://...`) or a local path (`~/...`).
@@ -266,6 +295,12 @@ fn validate(config: &Config) -> Result<(), String> {
     {
         return Err("launcher.top_offset must be between 0.0 and 0.9".into());
     }
+    if config.clipboard.max_items == 0 || config.clipboard.max_items > 10_000 {
+        return Err("clipboard.max_items must be between 1 and 10000".into());
+    }
+    if config.clipboard.retention_days == 0 {
+        return Err("clipboard.retention_days must be 1 or more".into());
+    }
     if !(0.5..=1.0).contains(&config.theme.opacity) {
         return Err("theme.opacity must be between 0.5 and 1.0".into());
     }
@@ -317,6 +352,13 @@ pub const TEMPLATE: &str = r##"# tmploc configuration.
 # exclude = ["node_modules", "target", ".git", ".cache"]
 # include_hidden = false
 # max_depth = 8
+
+# [clipboard]
+# enabled = false        # Keep a history of copied text.
+# max_items = 200
+# retention_days = 7     # Entries older than this are deleted.
+# max_chars = 20000      # Longer texts are not saved.
+# ignore = ["-----BEGIN", "PRIVATE KEY"]   # Texts with these are not saved.
 
 # [aliases]
 # firefox = ["ff", "web"]   # Application name or desktop id.

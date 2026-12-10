@@ -30,6 +30,7 @@ pub enum Category {
     Folder,
     File,
     Emoji,
+    Clipboard,
 }
 
 impl Category {
@@ -48,6 +49,7 @@ impl Category {
             Self::Folder => "Folder",
             Self::File => "File",
             Self::Emoji => "Emoji",
+            Self::Clipboard => "Clipboard",
         }
     }
 }
@@ -59,6 +61,7 @@ pub enum View {
     #[default]
     Main,
     Emoji,
+    Clipboard,
 }
 
 impl View {
@@ -67,6 +70,7 @@ impl View {
         match self {
             Self::Main => None,
             Self::Emoji => Some("Emoji"),
+            Self::Clipboard => Some("Clipboard"),
         }
     }
 
@@ -74,6 +78,7 @@ impl View {
         match self {
             Self::Main => "Search applications, files, commands…",
             Self::Emoji => "Search emoji by name or :shortcode:",
+            Self::Clipboard => "Search the clipboard history",
         }
     }
 }
@@ -85,6 +90,7 @@ pub enum Builtin {
     Reload,
     RebuildFileIndex,
     ClearHistory,
+    ClearClipboard,
     Quit,
 }
 
@@ -105,6 +111,8 @@ pub enum ActionKind {
     RemoveFavorite(String),
     /// Moves a favorite up (-1) or down (1).
     MoveFavorite(String, i64),
+    /// Deletes one clipboard history entry.
+    DeleteClip(String),
 }
 
 #[derive(Clone, Debug)]

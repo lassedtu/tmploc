@@ -33,6 +33,7 @@ These features are available:
 - A calculator in the search field.
 - Unit conversion in the search field.
 - An emoji picker.
+- A clipboard history. It is off until you turn it on.
 - Quicklinks. A quicklink is a shortcut to a web address or to a local
   path.
 - Search for built-in tmploc commands.
@@ -61,8 +62,8 @@ These features are available:
 The colors in the screenshots come from my Omarchy theme. tmploc uses
 the colors of your theme.
 
-Later versions will add more features. Examples are clipboard history,
-snippets, window management, system commands and an updater.
+Later versions will add more features. Examples are snippets, window
+management, system commands and an updater.
 
 ## 4. Requirements
 
@@ -153,6 +154,7 @@ items, your quicklinks and the tmploc commands.
 | Ctrl + Up, Ctrl + Down | Shows a previous or a next query.             |
 | Escape                 | Closes the action panel or the view, then the launcher. |
 | Backspace              | In an empty view, goes back to the main search. |
+| Ctrl + Delete          | Deletes the selected clipboard entry.         |
 
 ### 6.3. Search
 
@@ -173,6 +175,10 @@ items, your quicklinks and the tmploc commands.
 - **Emoji:** Run the command "Search Emoji", then type the name or the
   shortcode of an emoji. Push Enter to copy the emoji. Push Escape to go
   back to the main search.
+- **Clipboard history:** Run the command "Clipboard History", then type
+  a part of the text. Push Enter to copy the entry again. First, turn
+  on the clipboard history in the settings (refer to
+  [docs/configuration.md](docs/configuration.md)).
 
 Some commands, for example "Clear Usage History", need a second Enter.
 
@@ -191,6 +197,7 @@ terminal:
 | `tmploc status`  | Shows the status of the daemon.                |
 | `tmploc quit`    | Stops the daemon.                              |
 | `tmploc emoji`   | Opens the launcher in the emoji view.          |
+| `tmploc clipboard` | Opens the launcher in the clipboard view.    |
 | `tmploc daemon`  | Runs the daemon in the terminal.               |
 
 If the daemon does not operate, `tmploc toggle` and `tmploc show` start
@@ -219,11 +226,16 @@ tmploc uses these locations:
 | Location                        | Content                         |
 | ------------------------------- | ------------------------------- |
 | `~/.config/tmploc/`             | Settings.                       |
-| `~/.local/share/tmploc/`        | Usage history, favorites and query history (SQLite). |
+| `~/.local/share/tmploc/`        | Usage history, favorites, query history and clipboard history (SQLite). |
 | `~/.local/state/tmploc/`        | Log file of the daemon.         |
 
 To remove the usage history and the query history, run the command
 "Clear Usage History". This command does not remove your favorites.
+
+The clipboard history is off by default. When you turn it on, tmploc
+keeps the text that you copy for 7 days. To remove all entries, run the
+command "Clear Clipboard History". tmploc does not keep text that a
+password manager marks as secret.
 
 ## 9. Problems
 

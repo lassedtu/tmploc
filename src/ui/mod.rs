@@ -77,6 +77,9 @@ struct State {
     /// The accent color, for match highlights.
     accent: String,
     view: View,
+    /// The clipboard history, read when the clipboard view opens.
+    clips: Vec<storage::Clip>,
+    watcher: Option<crate::clipboard::Watcher>,
 }
 
 pub struct Launcher {
@@ -140,6 +143,8 @@ impl Launcher {
                 monitors: Vec::new(),
                 accent: String::new(),
                 view: View::Main,
+                clips: Vec::new(),
+                watcher: None,
             }),
             layer_shell,
             started: Instant::now(),
@@ -148,6 +153,13 @@ impl Launcher {
         });
 
         launcher.apply_theme();
+        launcher.sync_clipboard_watcher();
+        let this = Rc::clone(&launcher);
+        app.connect_shutdown(move |_| {
+            if let Some(watcher) = this.state.borrow_mut().watcher.take() {
+                watcher.stop();
+            }
+        });
         launcher.connect_signals();
         launcher.watch_files();
         launcher.rebuild_file_index();
@@ -173,6 +185,11 @@ impl Launcher {
             Request::Emoji => {
                 self.show();
                 self.set_view(View::Emoji);
+                Reply::Ok(String::new())
+            }
+            Request::Clipboard => {
+                self.show();
+                self.set_view(View::Clipboard);
                 Reply::Ok(String::new())
             }
             Request::Hide => {
@@ -239,11 +256,48 @@ impl Launcher {
             st.catalog = catalog;
         }
         self.apply_theme();
+        self.sync_clipboard_watcher();
         self.rebuild_file_index();
         if self.w.window.is_visible() {
             self.refresh_results();
         }
         tracing::info!("reloaded");
+    }
+
+    /// Starts or stops the clipboard watcher to match the settings.
+    fn sync_clipboard_watcher(&self) {
+        let mut st = self.state.borrow_mut();
+        let enabled = st.config.clipboard.enabled;
+        match (enabled, st.watcher.is_some()) {
+            (true, false) => match crate::clipboard::Watcher::start() {
+                Ok(w) => st.watcher = Some(w),
+                Err(e) => {
+                    tracing::error!("cannot start the clipboard watcher (wl-paste): {e}");
+                    st.config_error
+                        .get_or_insert_with(|| format!("Clipboard history: wl-paste failed: {e}"));
+                }
+            },
+            (false, true) => {
+                if let Some(w) = st.watcher.take() {
+                    w.stop();
+                }
+            }
+            (false, false) => crate::clipboard::stop_stale(),
+            (true, true) => {}
+        }
+    }
+
+    /// Reads the clipboard history again, after the old entries go.
+    fn load_clips(&self) {
+        let mut st = self.state.borrow_mut();
+        let config = st.config.clipboard.clone();
+        let clips = st.storage.as_ref().and_then(|s| {
+            s.prune_clips(config.max_items, config.retention_days, storage::now())
+                .and_then(|()| s.clips())
+                .inspect_err(|e| tracing::warn!("cannot read the clipboard history: {e}"))
+                .ok()
+        });
+        st.clips = clips.unwrap_or_default();
     }
 
     fn status(&self) -> String {
@@ -285,6 +339,10 @@ impl Launcher {
             format!("applications: {}", st.catalog.apps.len()),
             format!("quicklinks:   {}", st.catalog.quicklinks.len()),
             format!("files:        {files}"),
+            format!(
+                "clipboard:    {}",
+                if st.watcher.is_some() { "on" } else { "off" }
+            ),
             format!(
                 "history:      {}",
                 if st.storage.is_some() {
@@ -505,6 +563,9 @@ impl Launcher {
     /// Switches the view, clears the query and shows the new results.
     fn set_view(self: &Rc<Self>, view: View) {
         self.state.borrow_mut().view = view;
+        if view == View::Clipboard {
+            self.load_clips();
+        }
         match view.label() {
             Some(label) => {
                 self.w.view_label.set_text(label);
@@ -540,6 +601,12 @@ impl Launcher {
                 }
                 View::Main => st.catalog.search(&query, &st.config, &st.user),
                 View::Emoji => providers::emoji::search(&query, &st.user, EMOJI_RESULTS),
+                View::Clipboard => providers::clipboard::search(
+                    &query,
+                    &st.clips,
+                    st.config.clipboard.enabled,
+                    storage::now(),
+                ),
             };
             if view == View::Main {
                 results.truncate(st.config.launcher.max_results);
@@ -706,6 +773,11 @@ impl Launcher {
             ActionKind::RemoveFavorite(id) => self
                 .with_storage(|s| s.remove_favorite(id))
                 .map(|()| AfterAction::Refresh),
+            ActionKind::DeleteClip(text) => {
+                let result = self.with_storage(|s| s.delete_clip(text));
+                self.load_clips();
+                result.map(|()| AfterAction::Refresh)
+            }
             ActionKind::MoveFavorite(id, delta) => {
                 let selected = self.selected_index().unwrap_or(0) as i64;
                 self.with_storage(|s| s.move_favorite(id, *delta))
@@ -718,6 +790,7 @@ impl Launcher {
                 | ActionKind::AddFavorite(_)
                 | ActionKind::RemoveFavorite(_)
                 | ActionKind::MoveFavorite(..)
+                | ActionKind::DeleteClip(_)
         );
         match result {
             Ok(after) => {
@@ -800,6 +873,14 @@ impl Launcher {
                 self.set_query("");
                 self.refresh_results();
                 self.set_message("Usage history cleared", false);
+                Ok(AfterAction::Stay)
+            }
+            Builtin::ClearClipboard => {
+                self.with_storage(Storage::clear_clips)?;
+                self.state.borrow_mut().clips.clear();
+                self.set_query("");
+                self.refresh_results();
+                self.set_message("Clipboard history cleared", false);
                 Ok(AfterAction::Stay)
             }
             Builtin::Quit => {
@@ -1048,6 +1129,11 @@ impl Launcher {
                 self.run_shortcut(shortcut);
                 return glib::Propagation::Stop;
             }
+        }
+        if ctrl && matches!(key, Key::Delete | Key::KP_Delete) {
+            self.close_actions();
+            self.run_shortcut("Ctrl+Delete");
+            return glib::Propagation::Stop;
         }
         if ctrl && matches!(key, Key::Up | Key::Down) {
             self.close_actions();

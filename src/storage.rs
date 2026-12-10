@@ -51,7 +51,19 @@ const MIGRATIONS: &[&str] = &[
         query     TEXT PRIMARY KEY NOT NULL,
         last_used INTEGER NOT NULL
     ) STRICT;",
+    // 3: clipboard history.
+    "CREATE TABLE clipboard (
+        text   TEXT PRIMARY KEY NOT NULL,
+        copied INTEGER NOT NULL
+    ) STRICT;",
 ];
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Clip {
+    pub text: String,
+    /// Unix seconds.
+    pub copied: i64,
+}
 
 pub struct Storage {
     conn: Connection,
@@ -204,6 +216,58 @@ impl Storage {
         Ok(())
     }
 
+    pub fn store_clip(&self, text: &str, at: i64) -> rusqlite::Result<()> {
+        self.conn.execute(
+            "INSERT INTO clipboard (text, copied) VALUES (?1, ?2)
+             ON CONFLICT(text) DO UPDATE SET copied = ?2",
+            params![text, at],
+        )?;
+        Ok(())
+    }
+
+    /// Deletes entries past the count limit or older than the retention.
+    pub fn prune_clips(
+        &self,
+        max_items: usize,
+        retention_days: u32,
+        now: i64,
+    ) -> rusqlite::Result<()> {
+        let oldest = now - i64::from(retention_days) * 86_400;
+        self.conn
+            .execute("DELETE FROM clipboard WHERE copied < ?1", params![oldest])?;
+        self.conn.execute(
+            "DELETE FROM clipboard WHERE text NOT IN
+             (SELECT text FROM clipboard ORDER BY copied DESC LIMIT ?1)",
+            params![max_items as i64],
+        )?;
+        Ok(())
+    }
+
+    /// The clipboard history, newest first.
+    pub fn clips(&self) -> rusqlite::Result<Vec<Clip>> {
+        let mut stmt = self
+            .conn
+            .prepare("SELECT text, copied FROM clipboard ORDER BY copied DESC")?;
+        let rows = stmt.query_map([], |r| {
+            Ok(Clip {
+                text: r.get(0)?,
+                copied: r.get(1)?,
+            })
+        })?;
+        rows.collect()
+    }
+
+    pub fn delete_clip(&self, text: &str) -> rusqlite::Result<()> {
+        self.conn
+            .execute("DELETE FROM clipboard WHERE text = ?1", params![text])?;
+        Ok(())
+    }
+
+    pub fn clear_clips(&self) -> rusqlite::Result<()> {
+        self.conn.execute("DELETE FROM clipboard", [])?;
+        Ok(())
+    }
+
     pub fn all(&self) -> rusqlite::Result<HashMap<String, Usage>> {
         let mut stmt = self
             .conn
@@ -291,6 +355,24 @@ mod tests {
         assert_eq!(s.queries().unwrap().len(), MAX_QUERIES);
         s.clear_queries().unwrap();
         assert_eq!(s.queries().unwrap(), Vec::<String>::new());
+    }
+
+    #[test]
+    fn clipboard_history_is_pruned() {
+        let s = Storage::open_in_memory().unwrap();
+        let day = 86_400;
+        s.store_clip("old", 0).unwrap();
+        s.store_clip("a", 10 * day).unwrap();
+        s.store_clip("b", 10 * day + 1).unwrap();
+        s.store_clip("c", 10 * day + 2).unwrap();
+        s.store_clip("a", 10 * day + 3).unwrap();
+        s.prune_clips(2, 7, 10 * day + 4).unwrap();
+        let texts: Vec<_> = s.clips().unwrap().into_iter().map(|c| c.text).collect();
+        assert_eq!(texts, ["a", "c"]);
+        s.delete_clip("a").unwrap();
+        assert_eq!(s.clips().unwrap().len(), 1);
+        s.clear_clips().unwrap();
+        assert_eq!(s.clips().unwrap(), Vec::new());
     }
 
     #[test]

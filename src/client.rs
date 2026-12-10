@@ -25,7 +25,7 @@ pub fn run(request: Request, no_layer_shell: bool) -> ExitCode {
                 eprintln!("tmploc is not running");
                 return ExitCode::FAILURE;
             }
-            Request::Toggle | Request::Show | Request::Emoji => {
+            Request::Toggle | Request::Show | Request::Emoji | Request::Clipboard => {
                 if let Err(e) = start_daemon(no_layer_shell) {
                     eprintln!("tmploc: cannot start the daemon: {e}");
                     return ExitCode::FAILURE;

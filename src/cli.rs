@@ -15,6 +15,7 @@ Commands:
   status    Show the status of the daemon
   quit      Stop the daemon
   emoji     Open the launcher in the emoji view
+  clipboard Open the launcher in the clipboard view
   daemon    Run the daemon in the foreground
 
 Options:
@@ -33,6 +34,8 @@ pub enum Command {
     Daemon {
         no_layer_shell: bool,
     },
+    /// Internal: wl-paste runs this for each new clipboard text.
+    ClipboardStore,
     Help,
     Version,
 }
@@ -69,8 +72,9 @@ where
             "-h" | "--help" | "help" => return Ok(Command::Help),
             "-V" | "--version" => return Ok(Command::Version),
             "--no-layer-shell" => no_layer_shell = true,
+            "clipboard-store" if command.is_none() => return Ok(Command::ClipboardStore),
             name @ ("daemon" | "toggle" | "show" | "hide" | "reload" | "status" | "quit"
-            | "emoji") => {
+            | "emoji" | "clipboard") => {
                 if command.is_some() {
                     return Err(ParseError::TooManyCommands(arg));
                 }

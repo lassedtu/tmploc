@@ -3,6 +3,7 @@
 mod actions;
 mod cli;
 mod client;
+mod clipboard;
 mod config;
 mod daemon;
 mod hyprland;
@@ -40,6 +41,7 @@ fn main() -> ExitCode {
             request,
             no_layer_shell,
         } => client::run(request, no_layer_shell),
+        cli::Command::ClipboardStore => clipboard::store_from_stdin(),
         cli::Command::Daemon { no_layer_shell } => {
             logging::init();
             daemon::run(no_layer_shell)

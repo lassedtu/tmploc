@@ -108,7 +108,39 @@ immediately, run the command "Rebuild File Index".
 
 tmploc does not follow symbolic links to directories.
 
-## 6. Aliases
+## 6. Clipboard history
+
+The clipboard history is off by default. To use it, set `enabled` to
+`true`. tmploc uses `wl-paste` (package `wl-clipboard`) to read the
+clipboard.
+
+```toml
+[clipboard]
+enabled = false
+max_items = 200          # The maximum number of entries.
+retention_days = 7       # tmploc deletes entries that are older.
+max_chars = 20000        # tmploc does not keep longer text.
+ignore = ["-----BEGIN", "PRIVATE KEY"]
+```
+
+tmploc does not keep a text in these conditions:
+
+- A password manager marks the text as secret.
+- The text contains one of the `ignore` values. Upper case and lower
+  case are the same.
+- The text has more than `max_chars` characters.
+- The text has only spaces or empty lines.
+
+tmploc keeps text only. It does not keep images or files.
+
+> **CAUTION:** The clipboard history can contain private data, for
+> example a password that you copied from a program that does not mark
+> it as secret. Add words to `ignore`, or turn off the history.
+
+To remove all entries, run the command "Clear Clipboard History". To
+remove one entry, select it and push Ctrl + Delete.
+
+## 7. Aliases
 
 An alias is a different name for an application. Type the alias to find
 the application.
@@ -123,7 +155,7 @@ The key is the name of the application or its desktop id. Upper case
 and lower case are the same. If no application has the key, tmploc
 writes a warning in the log.
 
-## 7. Quicklinks
+## 8. Quicklinks
 
 A quicklink opens a web address or a local path.
 

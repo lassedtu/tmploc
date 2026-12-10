@@ -29,6 +29,15 @@ const COMMANDS: &[Spec] = &[
         confirm: None,
     },
     Spec {
+        id: "clipboard",
+        title: "Clipboard History",
+        subtitle: "Search the text that you copied",
+        keywords: &["clipboard", "paste", "copied", "history"],
+        icon: "edit-paste",
+        action: Kind::View(View::Clipboard),
+        confirm: None,
+    },
+    Spec {
         id: "settings",
         title: "Open tmploc Settings",
         subtitle: "Edit ~/.config/tmploc/config.toml",
@@ -63,6 +72,15 @@ const COMMANDS: &[Spec] = &[
         icon: "edit-clear-all",
         action: Kind::Builtin(Builtin::ClearHistory),
         confirm: Some("Push Enter again to clear the history"),
+    },
+    Spec {
+        id: "clear-clipboard",
+        title: "Clear Clipboard History",
+        subtitle: "Delete all saved clipboard entries",
+        keywords: &["clipboard", "forget", "privacy", "delete"],
+        icon: "edit-clear-all",
+        action: Kind::Builtin(Builtin::ClearClipboard),
+        confirm: Some("Push Enter again to delete the clipboard history"),
     },
     Spec {
         id: "quit",
