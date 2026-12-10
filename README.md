@@ -87,7 +87,33 @@ toolchain (`cargo`), version 1.89 or later.
 
 ## 5. Installation
 
-### 5.1. Build from the source code
+### 5.1. Install a release binary
+
+Each [release](https://github.com/lassedtu/tmploc/releases) has a
+binary for each architecture that I build for. At this time, only
+`aarch64` is available. For other architectures, build tmploc from the
+source code (refer to 5.2).
+
+1. Install the libraries:
+
+   ```sh
+   sudo pacman -S --needed gtk4 gtk4-layer-shell sqlite
+   ```
+
+2. Download the binary to `~/.local/bin/tmploc`. Replace `VERSION`
+   with the version of the release:
+
+   ```sh
+   curl -fL -o ~/.local/bin/tmploc \
+     https://github.com/lassedtu/tmploc/releases/download/vVERSION/tmploc-VERSION-aarch64-linux
+   chmod +x ~/.local/bin/tmploc
+   ```
+
+3. Make sure that `~/.local/bin` is in your `PATH`.
+
+After this, tmploc updates itself (refer to 6.5).
+
+### 5.2. Build from the source code
 
 1. Install the requirements:
 
@@ -95,7 +121,12 @@ toolchain (`cargo`), version 1.89 or later.
    sudo pacman -S --needed rust gtk4 gtk4-layer-shell sqlite pkgconf
    ```
 
-2. Get the source code.
+2. Get the source code:
+
+   ```sh
+   git clone https://github.com/lassedtu/tmploc.git
+   ```
+
 3. Go to the project directory.
 4. Build and install tmploc in `~/.local/bin`:
 
@@ -107,7 +138,7 @@ toolchain (`cargo`), version 1.89 or later.
 
 An Arch Linux package (PKGBUILD) will be available at a later time.
 
-### 5.2. Set the keyboard shortcut
+### 5.3. Set the keyboard shortcut
 
 Hyprland controls the keyboard shortcut. tmploc does not change your
 Hyprland configuration. You must add the shortcut yourself.
