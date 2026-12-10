@@ -77,6 +77,23 @@ pub fn discover() -> Vec<Item> {
     items
 }
 
+/// "Open", then the actions that the desktop file gives, for example
+/// "New Private Window". Applications without actions get only "Open".
+fn app_actions(desktop: &gio_unix::DesktopAppInfo) -> Vec<Action> {
+    let mut actions = vec![Action::new("Open", ActionKind::LaunchApp(desktop.clone()))];
+    for name in desktop.list_actions() {
+        let label = desktop.action_name(&name);
+        if label.trim().is_empty() {
+            continue;
+        }
+        actions.push(Action::new(
+            label.as_str(),
+            ActionKind::LaunchAppAction(desktop.clone(), name.to_string()),
+        ));
+    }
+    actions
+}
+
 fn to_item(desktop: &gio_unix::DesktopAppInfo, app_id: &str, name: String) -> Item {
     let mut keywords: Vec<String> = desktop.keywords().iter().map(ToString::to_string).collect();
     if let Some(generic) = desktop.generic_name() {
@@ -113,7 +130,7 @@ fn to_item(desktop: &gio_unix::DesktopAppInfo, app_id: &str, name: String) -> It
         icon,
         category: Category::Application,
         keywords,
-        actions: vec![Action::new("Open", ActionKind::LaunchApp(desktop.clone()))],
+        actions: app_actions(desktop),
         track_usage: true,
         confirm: None,
         sensitive: false,

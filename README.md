@@ -164,7 +164,8 @@ items, your quicklinks and the tmploc commands.
 ### 6.3. Search
 
 - **Applications:** Type a part of the name, a keyword or the program
-  name.
+  name. The action panel shows the actions of the application, for
+  example "New Private Window", if the application gives them.
 - **Calculator:** Type a calculation, for example `2 + 3 * 4` or
   `sqrt(2)`. Push Enter to copy the result.
 - **Unit conversion:** Type a value, a unit and a target unit, for

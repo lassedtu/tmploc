@@ -16,6 +16,10 @@ pub fn launch_app(info: &gio_unix::DesktopAppInfo) -> Result<(), String> {
         .map_err(|e| format!("Could not open {}: {}", info.display_name(), e.message()))
 }
 
+pub fn launch_app_action(info: &gio_unix::DesktopAppInfo, action: &str) {
+    info.launch_action(action, launch_context().as_ref());
+}
+
 pub fn open_uri(uri: &str) -> Result<(), String> {
     gio::AppInfo::launch_default_for_uri(uri, launch_context().as_ref())
         .map_err(|e| format!("Could not open {uri}: {}", e.message()))

@@ -754,6 +754,10 @@ impl Launcher {
         };
         let result: Result<AfterAction, String> = match &action.kind {
             ActionKind::LaunchApp(info) => actions::launch_app(info).map(|()| AfterAction::Hide),
+            ActionKind::LaunchAppAction(info, action) => {
+                actions::launch_app_action(info, action);
+                Ok(AfterAction::Hide)
+            }
             ActionKind::OpenUri(uri) => actions::open_uri(uri).map(|()| AfterAction::Hide),
             ActionKind::OpenPath(path) => actions::open_path(path).map(|()| AfterAction::Hide),
             ActionKind::RevealPath(path) => actions::reveal_path(path).map(|()| AfterAction::Hide),

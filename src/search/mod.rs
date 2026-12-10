@@ -111,6 +111,8 @@ pub enum Builtin {
 #[derive(Clone, Debug)]
 pub enum ActionKind {
     LaunchApp(gio_unix::DesktopAppInfo),
+    /// An action from the desktop file, for example "new-private-window".
+    LaunchAppAction(gio_unix::DesktopAppInfo, String),
     OpenUri(String),
     OpenPath(PathBuf),
     /// Opens the directory that holds the path.
