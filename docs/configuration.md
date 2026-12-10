@@ -38,6 +38,8 @@ calculator = true
 conversion = true
 quicklinks = true
 files = true
+system = true      # Lock, suspend, log out, reboot and shut down.
+windows = true     # Open windows and workspaces.
 ```
 
 ## 3. Search

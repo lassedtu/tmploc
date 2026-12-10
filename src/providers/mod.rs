@@ -13,6 +13,7 @@ pub mod files;
 pub mod quicklinks;
 pub mod scripts;
 pub mod snippets;
+pub mod system;
 pub mod units;
 
 use std::path::Path;
@@ -32,6 +33,7 @@ pub struct Catalog {
     pub quicklinks: Vec<Item>,
     pub snippets: Vec<Item>,
     pub scripts: Vec<Item>,
+    pub system: Vec<Item>,
     script_configs: Vec<crate::config::Script>,
 }
 
@@ -57,6 +59,11 @@ impl Catalog {
             },
             snippets: snippets::items(&config.snippets),
             scripts: scripts::items(&config.scripts),
+            system: if config.providers.system {
+                system::items()
+            } else {
+                Vec::new()
+            },
             script_configs: config.scripts.clone(),
         }
     }
@@ -67,6 +74,7 @@ impl Catalog {
             .chain(&self.quicklinks)
             .chain(&self.scripts)
             .chain(&self.snippets)
+            .chain(&self.system)
             .chain(&self.commands)
     }
 

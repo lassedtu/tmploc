@@ -36,6 +36,7 @@ These features are available:
 - A clipboard history. It is off until you turn it on.
 - Snippets. A snippet is a text that you use frequently.
 - Custom commands. A custom command runs a program that you set.
+- System commands: lock, suspend, log out, reboot and shut down.
 - Quicklinks. A quicklink is a shortcut to a web address or to a local
   path.
 - Search for built-in tmploc commands.
@@ -64,8 +65,8 @@ These features are available:
 The colors in the screenshots come from my Omarchy theme. tmploc uses
 the colors of your theme.
 
-Later versions will add more features. Examples are window management,
-system commands and an updater.
+Later versions will add more features. Examples are window management
+and an updater.
 
 ## 4. Requirements
 
@@ -186,6 +187,13 @@ items, your quicklinks and the tmploc commands.
 - **Custom commands:** Type the title or an alias of the command. If
   the command needs a value, type the alias, a space and the value, for
   example `gh tmploc`.
+- **System commands:** Type `lock`, `suspend`, `log out`, `reboot` or
+  `shut down`. On Omarchy, tmploc uses the Omarchy scripts. On other
+  systems, it uses `systemctl` and `loginctl`.
+
+> **CAUTION:** "Log Out", "Reboot" and "Shut Down" close all
+> applications. Unsaved work can be lost. These commands need a second
+> Enter.
 
 Some commands, for example "Clear Usage History", need a second Enter.
 

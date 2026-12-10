@@ -20,19 +20,21 @@ pub enum Icon {
     Text(String),
 }
 
+/// The order breaks ties between results with the same score.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Category {
     Calculator,
     Conversion,
     Application,
     Quicklink,
+    Script,
+    Snippet,
+    System,
     Command,
     Folder,
     File,
     Emoji,
     Clipboard,
-    Snippet,
-    Script,
 }
 
 impl Category {
@@ -54,6 +56,7 @@ impl Category {
             Self::Clipboard => "Clipboard",
             Self::Snippet => "Snippet",
             Self::Script => "Script",
+            Self::System => "System",
         }
     }
 }

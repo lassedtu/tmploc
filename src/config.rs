@@ -81,6 +81,10 @@ pub struct ProvidersConfig {
     pub conversion: bool,
     pub quicklinks: bool,
     pub files: bool,
+    /// Lock, log out, suspend, reboot and shut down.
+    pub system: bool,
+    /// Open windows and workspaces (Hyprland).
+    pub windows: bool,
 }
 
 impl Default for ProvidersConfig {
@@ -92,6 +96,8 @@ impl Default for ProvidersConfig {
             conversion: true,
             quicklinks: true,
             files: true,
+            system: true,
+            windows: true,
         }
     }
 }
@@ -406,6 +412,8 @@ pub const TEMPLATE: &str = r##"# tmploc configuration.
 # conversion = true
 # quicklinks = true
 # files = true
+# system = true             # Lock, log out, suspend, reboot, shut down.
+# windows = true            # Open windows and workspaces.
 
 # [search]
 # use_history = true

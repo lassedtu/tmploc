@@ -63,6 +63,20 @@ pub fn lock_file() -> PathBuf {
 }
 
 /// Expands a leading `~` or `~/`.
+/// Finds an executable program in `PATH`.
+pub fn find_program(name: &str) -> Option<PathBuf> {
+    use std::os::unix::fs::PermissionsExt;
+    if name.contains('/') {
+        return Some(PathBuf::from(name)).filter(|p| p.is_file());
+    }
+    std::env::split_paths(&std::env::var_os("PATH")?)
+        .map(|dir| dir.join(name))
+        .find(|p| {
+            p.metadata()
+                .is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
+        })
+}
+
 pub fn expand_tilde(path: &str) -> PathBuf {
     if path == "~" {
         home()
