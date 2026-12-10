@@ -80,7 +80,12 @@ You can replace these colors: `background`, `surface`,
 `selection`, `border`, `success`, `warning` and `error`.
 
 If you set `mode` to a value that is different from the theme, tmploc
-uses its own colors for that mode.
+uses its own colors for that mode. It keeps the accent color of the
+theme.
+
+If a color name or a color value is not correct, tmploc shows the error
+and uses the default settings. Write colors as `#rrggbb` or `#rgb`. In
+names, `_` and `-` are the same.
 
 If `opacity` is less than 1.0, you can see through the launcher. tmploc
 does not blur the background. Text behind the launcher can make the

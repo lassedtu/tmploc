@@ -380,6 +380,19 @@ pub fn parse(text: &str) -> Result<Config, String> {
 }
 
 fn validate(config: &Config) -> Result<(), String> {
+    for (name, value) in &config.theme.colors {
+        if !crate::theme::COLOR_NAMES.contains(&name.replace('_', "-").as_str()) {
+            return Err(format!(
+                "theme.colors: '{name}' is not a color name. The names are: {}",
+                crate::theme::COLOR_NAMES.join(", ")
+            ));
+        }
+        if crate::theme::Rgb::parse(value).is_none() {
+            return Err(format!(
+                "theme.colors.{name}: '{value}' is not a #rrggbb color"
+            ));
+        }
+    }
     if !(200..=4000).contains(&config.launcher.width) {
         return Err("launcher.width must be between 200 and 4000".into());
     }
@@ -594,6 +607,14 @@ output = "notify"
             parse("[[commands]]\ntitle = \"x\"\ncommand = [\"a\"]\nterminal = true\noutput = \"copy\"\n")
                 .is_err()
         );
+    }
+
+    #[test]
+    fn theme_colors_are_checked() {
+        assert!(parse("[theme.colors]\naccent = \"#ff8800\"\n").is_ok());
+        assert!(parse("[theme.colors]\nsurface_elevated = \"#112233\"\n").is_ok());
+        assert!(parse("[theme.colors]\nacent = \"#ff8800\"\n").is_err());
+        assert!(parse("[theme.colors]\naccent = \"orange\"\n").is_err());
     }
 
     #[test]
