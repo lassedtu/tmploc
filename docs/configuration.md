@@ -286,7 +286,18 @@ The exchange rates are the reference rates of the European Central
 Bank. The bank publishes them one time each working day, so they are
 not live market rates.
 
-## 12. Updates
+## 12. Pomodoro timer
+
+```toml
+[pomodoro]
+focus_minutes = 25   # 1 to 240.
+break_minutes = 5    # 1 to 240.
+notify = true        # Show a notification when a timer starts and ends.
+```
+
+The timer is in the daemon. If the daemon stops, the timer stops.
+
+## 13. Updates
 
 tmploc looks for a new release one time each day. It does this in the
 background. If a new release is available, the empty launcher shows

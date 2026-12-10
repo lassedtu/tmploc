@@ -22,6 +22,7 @@ pub struct Config {
     pub clipboard: ClipboardConfig,
     pub updates: UpdatesConfig,
     pub currency: CurrencyConfig,
+    pub pomodoro: PomodoroConfig,
     pub snippets: Vec<Snippet>,
     /// User-defined commands. In the file, each is a `[[commands]]` table.
     #[serde(rename = "commands")]
@@ -43,6 +44,7 @@ impl Default for Config {
             clipboard: ClipboardConfig::default(),
             updates: UpdatesConfig::default(),
             currency: CurrencyConfig::default(),
+            pomodoro: PomodoroConfig::default(),
             snippets: Vec::new(),
             scripts: Vec::new(),
             aliases: BTreeMap::new(),
@@ -243,6 +245,25 @@ pub struct CurrencyConfig {
     pub default: String,
 }
 
+#[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
+#[serde(default)]
+pub struct PomodoroConfig {
+    pub focus_minutes: u32,
+    pub break_minutes: u32,
+    /// Show a notification when a session ends.
+    pub notify: bool,
+}
+
+impl Default for PomodoroConfig {
+    fn default() -> Self {
+        Self {
+            focus_minutes: 25,
+            break_minutes: 5,
+            notify: true,
+        }
+    }
+}
+
 /// The release source of the official builds: the `latest.json` file of
 /// the newest GitHub release, and the public key that signs it.
 pub const RELEASE_URL: &str =
@@ -416,6 +437,11 @@ fn validate(config: &Config) -> Result<(), String> {
             "currency.default: '{default}' is not a known currency"
         ));
     }
+    if !(1..=240).contains(&config.pomodoro.focus_minutes)
+        || !(1..=240).contains(&config.pomodoro.break_minutes)
+    {
+        return Err("pomodoro.focus_minutes and break_minutes must be between 1 and 240".into());
+    }
     if !(1..=720).contains(&config.updates.interval_hours) {
         return Err("updates.interval_hours must be between 1 and 720".into());
     }
@@ -514,6 +540,11 @@ pub const TEMPLATE: &str = r##"# tmploc configuration.
 
 # [currency]
 # default = ""             # For example "DKK". Empty: from the locale.
+
+# [pomodoro]
+# focus_minutes = 25
+# break_minutes = 5
+# notify = true            # Show a notification when a session ends.
 
 # [updates]
 # check = true             # Look for a new release in the background.

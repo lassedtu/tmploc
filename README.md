@@ -35,6 +35,7 @@ These features are available:
 - An emoji picker.
 - A clipboard history. It is off until you turn it on.
 - Quick notes.
+- A Pomodoro timer.
 - Snippets. A snippet is a text that you use frequently.
 - Custom commands. A custom command runs a program that you set.
 - System commands: lock, suspend, log out, reboot and shut down.
@@ -242,6 +243,10 @@ items, your quicklinks and the tmploc commands.
   action panel can delete it. Each note is a Markdown file in
   `~/.local/share/tmploc/notes/`, so you can also change it in a text
   editor.
+- **Pomodoro timer:** Run "Start Focus Session" (25 minutes) or
+  "Start Break" (5 minutes). The empty launcher shows the time that is
+  left. Push Enter on the timer to pause it or to start it again. "Stop
+  Timer" stops it. A notification shows when the time ends.
 - **Snippets:** Type the name or an alias of a snippet. Push Enter to
   copy the text. The command "Search Snippets" shows all snippets.
 - **Custom commands:** Type the title or an alias of the command. If

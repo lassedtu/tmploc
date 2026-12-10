@@ -198,6 +198,27 @@ const SPECS: &[Spec] = &[
         get: |c| c.clipboard.retention_days.to_string(),
     },
     Spec {
+        key: "pomodoro.focus_minutes",
+        title: "Focus session length",
+        description: "The length of a focus session, in minutes",
+        kind: Kind::Choice(&["15", "25", "45", "50", "90"]),
+        get: |c| c.pomodoro.focus_minutes.to_string(),
+    },
+    Spec {
+        key: "pomodoro.break_minutes",
+        title: "Break length",
+        description: "The length of a break, in minutes",
+        kind: Kind::Choice(&["5", "10", "15"]),
+        get: |c| c.pomodoro.break_minutes.to_string(),
+    },
+    Spec {
+        key: "pomodoro.notify",
+        title: "Timer notifications",
+        description: "Show a notification when a focus session or a break ends",
+        kind: Kind::Bool,
+        get: |c| b(c.pomodoro.notify),
+    },
+    Spec {
         key: "updates.check",
         title: "Automatic update checks",
         description: "Look for a new release one time each day",

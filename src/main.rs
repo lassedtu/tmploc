@@ -11,6 +11,7 @@ mod ipc;
 mod logging;
 mod net;
 mod paths;
+mod pomodoro;
 mod providers;
 mod search;
 mod storage;

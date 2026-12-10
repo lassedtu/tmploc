@@ -87,6 +87,9 @@ struct State {
     /// The result of the last update check.
     update: crate::update::Saved,
     update_checking: bool,
+    timer: crate::pomodoro::Timer,
+    /// The source that fires when the timer ends.
+    timer_source: Option<glib::SourceId>,
     /// Exchange rates, from the cache or a download.
     rates: Option<providers::currency::ExchangeRates>,
     rates_fetching: bool,
@@ -159,6 +162,8 @@ impl Launcher {
                 notes: Vec::new(),
                 update: crate::update::Saved::load(),
                 update_checking: false,
+                timer: crate::pomodoro::Timer::Idle,
+                timer_source: None,
                 rates: providers::currency::load_cached(),
                 rates_fetching: false,
                 watcher: None,
@@ -525,6 +530,79 @@ impl Launcher {
         }
     }
 
+    // ---- timer ----------------------------------------------------------
+
+    /// Sets the timer and the source that fires when it ends.
+    fn set_timer(self: &Rc<Self>, timer: crate::pomodoro::Timer) {
+        use crate::pomodoro::Timer;
+        let mut st = self.state.borrow_mut();
+        if let Some(source) = st.timer_source.take() {
+            source.remove();
+        }
+        st.timer = timer;
+        if let Timer::Running { ends_at, .. } = timer {
+            let delay = u32::try_from((ends_at - storage::now()).max(0)).unwrap_or(u32::MAX);
+            let this = Rc::clone(self);
+            st.timer_source = Some(glib::timeout_add_seconds_local_once(delay, move || {
+                this.timer_done(timer);
+            }));
+        }
+    }
+
+    fn timer_done(self: &Rc<Self>, timer: crate::pomodoro::Timer) {
+        use crate::pomodoro::{Phase, Timer};
+        let notify = {
+            let mut st = self.state.borrow_mut();
+            // A different timer replaced this one.
+            if st.timer != timer {
+                return;
+            }
+            st.timer_source = None;
+            st.timer = Timer::Idle;
+            st.config.pomodoro.notify
+        };
+        if notify {
+            let (title, body) = match timer.phase() {
+                Some(Phase::Focus) => ("Focus session done", "Time for a break."),
+                _ => ("Break done", "Time to focus again."),
+            };
+            actions::notify(title, body, false);
+        }
+        if self.w.window.is_visible() {
+            self.refresh_results();
+        }
+    }
+
+    fn timer_item(&self) -> Option<Item> {
+        use crate::pomodoro::Timer;
+        use crate::search::Action;
+        let timer = self.state.borrow().timer;
+        let text = timer.describe(storage::now())?;
+        let mut actions = vec![match timer {
+            Timer::Paused { .. } => {
+                Action::new("Resume Timer", ActionKind::Builtin(Builtin::ResumeTimer))
+            }
+            _ => Action::new("Pause Timer", ActionKind::Builtin(Builtin::PauseTimer)),
+        }];
+        actions.push(Action::new(
+            "Stop Timer",
+            ActionKind::Builtin(Builtin::StopTimer),
+        ));
+        Some(Item {
+            id: "timer".into(),
+            title: text,
+            subtitle: "Pomodoro timer".into(),
+            icon: crate::search::Icon::Named("alarm-symbolic"),
+            category: crate::search::Category::Command,
+            keywords: Vec::new(),
+            actions,
+            track_usage: false,
+            confirm: None,
+            sensitive: false,
+            section: "Timer",
+        })
+    }
+
     // ---- currency -------------------------------------------------------
 
     /// The currency result for a query. Starts a download of the rates if
@@ -699,6 +777,12 @@ impl Launcher {
             hyprland,
             clipboard,
             history,
+            Line::ok(
+                "timer",
+                st.timer
+                    .describe(storage::now())
+                    .unwrap_or_else(|| "off".to_owned()),
+            ),
             updates,
             Line::ok(
                 "log",
@@ -953,6 +1037,7 @@ impl Launcher {
         let diagnostics =
             (self.state.borrow().view == View::Diagnostics).then(|| self.diagnostics());
         let update_item = self.update_item();
+        let timer_item = self.timer_item();
         let mut currency_item = self.currency_item(&query);
         let (generation, search_files) = {
             let mut st = self.state.borrow_mut();
@@ -961,7 +1046,7 @@ impl Launcher {
             let view = st.view;
             let mut results = match view {
                 View::Main if query.trim().is_empty() => {
-                    let mut items: Vec<Item> = update_item.into_iter().collect();
+                    let mut items: Vec<Item> = timer_item.into_iter().chain(update_item).collect();
                     items.extend(st.catalog.empty_view(&st.config, &st.user));
                     items
                 }
@@ -1360,6 +1445,40 @@ impl Launcher {
                 self.refresh_results();
                 self.set_message("Clipboard history cleared", false);
                 Ok(AfterAction::Stay)
+            }
+            Builtin::StartFocus | Builtin::StartBreak => {
+                use crate::pomodoro::{Phase, Timer};
+                let (phase, minutes, notify) = {
+                    let p = &self.state.borrow().config.pomodoro;
+                    if builtin == Builtin::StartFocus {
+                        (Phase::Focus, p.focus_minutes, p.notify)
+                    } else {
+                        (Phase::Break, p.break_minutes, p.notify)
+                    }
+                };
+                self.set_timer(Timer::start(phase, minutes, storage::now()));
+                if notify {
+                    actions::notify(
+                        &format!("{} started", phase.label()),
+                        &format!("{minutes} minutes"),
+                        false,
+                    );
+                }
+                Ok(AfterAction::Hide)
+            }
+            Builtin::PauseTimer | Builtin::ResumeTimer | Builtin::StopTimer => {
+                use crate::pomodoro::Timer;
+                let timer = self.state.borrow().timer;
+                if timer == Timer::Idle {
+                    return Err("No timer runs".into());
+                }
+                let now = storage::now();
+                self.set_timer(match builtin {
+                    Builtin::PauseTimer => timer.pause(now),
+                    Builtin::ResumeTimer => timer.resume(now),
+                    _ => Timer::Idle,
+                });
+                Ok(AfterAction::Refresh)
             }
             Builtin::PickColor => {
                 if paths::find_program("hyprpicker").is_none() {
