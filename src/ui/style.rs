@@ -13,6 +13,9 @@ window.tmploc-window.background {
 
 .tmploc-root {
   background-color: @tl_glass;
+  /* GTK gives each window a background effect surface. Then Hyprland blurs only the area that
+     backdrop-filter marks, and does not use the blur of its layer rule. */
+  backdrop-filter: blur(12px);
   color: @tl_foreground;
   border: 1px solid alpha(@tl_foreground, 0.1);
   border-radius: 16px;
