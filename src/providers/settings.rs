@@ -44,7 +44,7 @@ const SPECS: &[Spec] = &[
     Spec {
         key: "theme.mode",
         title: "Theme mode",
-        description: "Use the mode of the Omarchy theme, or always dark or light",
+        description: "Use the mode of the current theme, or always dark or light",
         kind: Kind::Choice(&["\"auto\"", "\"dark\"", "\"light\""]),
         get: |c| {
             s(match c.theme.mode {

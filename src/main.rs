@@ -1,4 +1,4 @@
-//! tmploc: a keyboard-first launcher for Omarchy Linux.
+//! tmploc: a keyboard-first launcher for Omarchy and Nomarchy.
 
 mod actions;
 mod cli;

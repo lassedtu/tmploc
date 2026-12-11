@@ -24,7 +24,16 @@ update this document.
 | `gtk4-layer-shell` | 0.9     | Needs `gtk4` 0.11 and the C library.  |
 | `tracing`          | 0.1     | Logging.                              |
 
-## 3. Omarchy theme
+## 3. Themes
+
+### 3.1. Nomarchy theme
+
+Nomarchy writes the current theme to
+`~/.config/nomarchy/current/colors.toml`. The file has the same format as the
+Omarchy `colors.toml` file. The file `~/.config/nomarchy/current/name` has the
+name of the theme. tmploc reads the Nomarchy theme before the Omarchy theme.
+
+### 3.2. Omarchy theme
 
 The current theme is in this directory:
 
