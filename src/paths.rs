@@ -46,6 +46,11 @@ pub fn nomarchy_current_dir() -> PathBuf {
     xdg("XDG_CONFIG_HOME", ".config").join("nomarchy/current")
 }
 
+/// The Nomarchy installer writes the commit of each tmploc build here.
+pub fn nomarchy_build_stamp() -> PathBuf {
+    xdg("XDG_CONFIG_HOME", ".config").join("nomarchy/.tmploc-commit")
+}
+
 /// The directory for the socket and the lock file.
 pub fn runtime_dir() -> PathBuf {
     env::var_os("XDG_RUNTIME_DIR")

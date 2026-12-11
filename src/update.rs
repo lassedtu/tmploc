@@ -403,6 +403,19 @@ pub fn method() -> Result<Method, String> {
     })
 }
 
+/// True if the Nomarchy installer built this tmploc from its branch.
+/// Then "nomarchy update" updates tmploc, and the releases do not apply:
+/// a release would replace the build, and the next install would put
+/// the build back.
+pub fn managed_by_nomarchy() -> bool {
+    paths::nomarchy_build_stamp().is_file()
+}
+
+/// The command that updates Nomarchy and tmploc together.
+pub fn nomarchy_command() -> Vec<String> {
+    vec!["nomarchy".into(), "--pause".into(), "update".into()]
+}
+
 /// The command that updates a pacman package. An AUR helper is used if
 /// one is installed.
 pub fn package_command(package: &str) -> Vec<String> {

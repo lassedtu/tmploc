@@ -369,6 +369,7 @@ impl Launcher {
             let due = {
                 let st = this.state.borrow();
                 st.config.updates.check
+                    && !crate::update::managed_by_nomarchy()
                     && !st.update_checking
                     && st
                         .update
@@ -454,6 +455,9 @@ impl Launcher {
     /// The update item at the top of the empty main view.
     fn update_item(&self) -> Option<Item> {
         use crate::search::Action;
+        if crate::update::managed_by_nomarchy() {
+            return None;
+        }
         let st = self.state.borrow();
         let release = st.update.pending()?;
         let mut actions = vec![
@@ -792,7 +796,9 @@ impl Launcher {
                 ),
             )
         };
-        let updates = if crate::update::Source::from_config(&st.config.updates).is_none() {
+        let updates = if crate::update::managed_by_nomarchy() {
+            Line::ok("updates", "nomarchy update")
+        } else if crate::update::Source::from_config(&st.config.updates).is_none() {
             Line::ok("updates", "no release source")
         } else if let Some(release) = st.update.pending() {
             Line::ok("updates", format!("{} is available", release.version))
@@ -1676,6 +1682,17 @@ impl Launcher {
                         Err(e) => actions::notify("tmploc", &e, true),
                     }
                 });
+                Ok(AfterAction::Hide)
+            }
+            Builtin::CheckUpdate if crate::update::managed_by_nomarchy() => {
+                let run = providers::scripts::Run {
+                    title: "Update Nomarchy".into(),
+                    argv: crate::update::nomarchy_command(),
+                    cwd: paths::expand_tilde("~"),
+                    terminal: true,
+                    output: crate::config::ScriptOutput::None,
+                };
+                actions::run_script(&run)?;
                 Ok(AfterAction::Hide)
             }
             Builtin::CheckUpdate => {

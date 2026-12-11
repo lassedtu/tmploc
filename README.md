@@ -348,6 +348,10 @@ it. Only one daemon operates at a time.
 
 ### 6.5. Updates
 
+If the Nomarchy installer built tmploc, `nomarchy update` updates it.
+Then tmploc does not look for releases, and the command "Update
+tmploc" runs `nomarchy update` in a terminal.
+
 tmploc looks for a new release one time each day. If a new release is
 available, the empty launcher shows "Update tmploc to …". Push Enter
 two times to install it. tmploc then starts again with the new

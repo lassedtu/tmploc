@@ -140,6 +140,10 @@ fn stop_daemon() -> bool {
 pub fn update(check_only: bool) -> ExitCode {
     use crate::update::{self, Check, Method};
 
+    if update::managed_by_nomarchy() {
+        println!("Nomarchy builds this tmploc. To update it, run: nomarchy update");
+        return ExitCode::SUCCESS;
+    }
     let config = crate::config::load().config;
     let Some(source) = update::Source::from_config(&config.updates) else {
         eprintln!(
