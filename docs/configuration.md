@@ -129,13 +129,13 @@ tmploc does not follow symbolic links to directories.
 
 ## 6. Clipboard history
 
-The clipboard history is off by default. To use it, set `enabled` to
-`true`. tmploc uses `wl-paste` (package `wl-clipboard`) to read the
+The clipboard history is on by default. Push SUPER + CTRL + V to open
+it. To turn it off, set `enabled` to `false`. tmploc uses `wl-paste` (package `wl-clipboard`) to read the
 clipboard.
 
 ```toml
 [clipboard]
-enabled = false
+enabled = true
 max_items = 200          # The maximum number of entries.
 retention_days = 7       # tmploc deletes entries that are older.
 max_chars = 20000        # tmploc does not keep longer text.

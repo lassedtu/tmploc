@@ -472,7 +472,7 @@ mod tests {
         assert_eq!(next_value(opacity, &f(1.0)), "0.72");
         assert_eq!(next_value(opacity, "0.85"), "1.0");
         let enabled = find("clipboard.enabled").unwrap();
-        assert_eq!(next_value(enabled, "false"), "true");
+        assert_eq!(next_value(enabled, "true"), "false");
     }
 
     #[test]

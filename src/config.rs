@@ -226,7 +226,8 @@ impl FilesConfig {
 #[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
 #[serde(default)]
 pub struct ClipboardConfig {
-    /// Keep a history of copied text. Off by default.
+    /// Keep a history of copied text. On by default, because Nomarchy
+    /// opens it with SUPER + CTRL + V.
     pub enabled: bool,
     /// The maximum number of entries.
     pub max_items: usize,
@@ -241,7 +242,7 @@ pub struct ClipboardConfig {
 impl Default for ClipboardConfig {
     fn default() -> Self {
         Self {
-            enabled: false,
+            enabled: true,
             max_items: 200,
             retention_days: 7,
             max_chars: 20_000,
@@ -588,7 +589,7 @@ pub const TEMPLATE: &str = r##"# tmploc configuration.
 # max_depth = 8
 
 # [clipboard]
-# enabled = false        # Keep a history of copied text.
+# enabled = true         # Keep a history of copied text.
 # max_items = 200
 # retention_days = 7     # Entries older than this are deleted.
 # max_chars = 20000      # Longer texts are not saved.

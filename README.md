@@ -40,7 +40,7 @@ These features are available:
 - A calculator in the search field.
 - Unit conversion in the search field.
 - An emoji picker.
-- A clipboard history. It is off until you turn it on.
+- A clipboard history. Push SUPER + CTRL + V to open it.
 - Quick notes.
 - A Pomodoro timer.
 - Snippets. A snippet is a text that you use frequently.
@@ -249,9 +249,9 @@ items, your quicklinks and the tmploc commands.
   shortcode of an emoji. Push Enter to copy the emoji. Push Escape to go
   back to the main search.
 - **Clipboard history:** Run the command "Clipboard History", then type
-  a part of the text. Push Enter to copy the entry again. First, turn
-  on the clipboard history in the settings (refer to
-  [docs/configuration.md](docs/configuration.md)).
+  a part of the text. Push Enter to copy the entry again. SUPER + CTRL +
+  V also opens it. To turn it off, refer to
+  [docs/configuration.md](docs/configuration.md).
 - **Quick notes:** Type `note` and a text, for example `note call the
   dentist`, then push Enter. The command "Search Notes" shows your
   notes, the newest first. Enter copies a note. Ctrl + O opens it. The
@@ -413,8 +413,8 @@ tmploc uses these locations:
 To remove the usage history and the query history, run the command
 "Clear Usage History". This command does not remove your favorites.
 
-The clipboard history is off by default. When you turn it on, tmploc
-keeps the text that you copy for 7 days. To remove all entries, run the
+The clipboard history is on by default. tmploc keeps the text that you
+copy for 7 days. To remove all entries, run the
 command "Clear Clipboard History". tmploc does not keep text that a
 password manager marks as secret.
 
