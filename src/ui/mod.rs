@@ -35,7 +35,6 @@ const PROCESS_RESULTS: usize = 200;
 const EXTENSION_DELAY: Duration = Duration::from_millis(150);
 
 /// A section title that lives as long as the program. Each title is kept one time.
-
 const FILE_SEARCH_DELAY: Duration = Duration::from_millis(60);
 const RELOAD_DELAY: Duration = Duration::from_millis(250);
 
