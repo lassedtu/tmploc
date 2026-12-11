@@ -551,7 +551,10 @@ not_a_color = "banana"
     #[test]
     fn css_defines_every_token() {
         let css = Tokens::from_palette(None, &ThemeConfig::default()).css_definitions();
-        assert!(css.contains("tl_glass rgba(") && css.contains(",0.720);"), "{css}");
+        assert!(
+            css.contains("tl_glass rgba(") && css.contains(",0.720);"),
+            "{css}"
+        );
         for name in TOKEN_NAMES {
             assert!(
                 css.contains(&format!("tl_{} ", name.replace('-', "_"))),

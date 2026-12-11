@@ -2243,12 +2243,7 @@ fn icon_image(icon: &Icon) -> gtk4::Image {
     image
 }
 
-fn build_row(
-    item: &Item,
-    armed: bool,
-    highlight: &[usize],
-    accent: &str,
-) -> gtk4::ListBoxRow {
+fn build_row(item: &Item, armed: bool, highlight: &[usize], accent: &str) -> gtk4::ListBoxRow {
     let row_box = gtk4::Box::new(gtk4::Orientation::Horizontal, 12);
 
     let image = icon_widget(&item.icon);
