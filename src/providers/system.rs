@@ -1,8 +1,7 @@
 //! System commands: lock, log out, suspend, reboot and shut down.
 //!
-//! On Omarchy, tmploc uses the Omarchy scripts, because they close the
-//! applications correctly first. On other systems it uses systemd. A
-//! command shows only if one of its programs is installed.
+//! tmploc uses systemd and logind. A command shows only if one of its
+//! programs is installed.
 
 use crate::config::ScriptOutput;
 use crate::paths;
@@ -27,7 +26,7 @@ const SPECS: &[Spec] = &[
         subtitle: "Lock the session",
         keywords: &["lock", "screen", "away"],
         icon: "system-lock-screen",
-        candidates: &[&["omarchy-system-lock"], &["loginctl", "lock-session"]],
+        candidates: &[&["loginctl", "lock-session"]],
         confirm: None,
     },
     Spec {
@@ -46,7 +45,6 @@ const SPECS: &[Spec] = &[
         keywords: &["logout", "sign out", "exit", "session"],
         icon: "system-log-out",
         candidates: &[
-            &["omarchy-system", "logout"],
             &["uwsm", "stop"],
             &["loginctl", "terminate-session", "self"],
         ],
@@ -58,7 +56,7 @@ const SPECS: &[Spec] = &[
         subtitle: "Close all applications and restart the computer",
         keywords: &["restart", "reboot"],
         icon: "system-reboot",
-        candidates: &[&["omarchy-system", "reboot"], &["systemctl", "reboot"]],
+        candidates: &[&["systemctl", "reboot"]],
         confirm: Some("Push Enter again to reboot. Unsaved work can be lost"),
     },
     Spec {
@@ -67,7 +65,7 @@ const SPECS: &[Spec] = &[
         subtitle: "Close all applications and turn off the computer",
         keywords: &["shutdown", "power off", "poweroff", "turn off"],
         icon: "system-shutdown",
-        candidates: &[&["omarchy-system", "shutdown"], &["systemctl", "poweroff"]],
+        candidates: &[&["systemctl", "poweroff"]],
         confirm: Some("Push Enter again to shut down. Unsaved work can be lost"),
     },
 ];
@@ -123,10 +121,10 @@ mod tests {
     }
 
     #[test]
-    fn omarchy_scripts_come_first() {
+    fn reboot_uses_systemd_and_asks_first() {
         let items = items_with(|_| true);
         let reboot = items.iter().find(|i| i.id == "system:reboot").unwrap();
-        assert_eq!(argv(reboot), ["omarchy-system", "reboot"]);
+        assert_eq!(argv(reboot), ["systemctl", "reboot"]);
         assert!(reboot.confirm.is_some());
     }
 

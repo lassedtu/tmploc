@@ -1,6 +1,6 @@
 //! Theme loading and semantic color tokens.
 //!
-//! The raw palette comes from the active Nomarchy or Omarchy theme. It is mapped to a
+//! The raw palette comes from the active Nomarchy theme. It is mapped to a
 //! small set of semantic tokens that the stylesheet uses. A theme that
 //! lacks a key, or no theme at all, falls back to a built-in palette.
 
@@ -92,8 +92,8 @@ pub struct Palette {
 }
 
 impl Palette {
-    /// Parses an Omarchy `colors.toml`. Keys with values that are not
-    /// colors are skipped. Returns `None` if the text is not TOML or has
+    /// Parses a `colors.toml` in the Omarchy format, which Nomarchy
+    /// writes. Keys with values that are not colors are skipped. Returns `None` if the text is not TOML or has
     /// neither a background nor a foreground.
     pub fn parse_colors_toml(text: &str) -> Option<Self> {
         let table: toml::Table = toml::from_str(text).ok()?;
@@ -345,87 +345,50 @@ impl Tokens {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Source {
     Nomarchy { name: String, path: PathBuf },
-    Omarchy { name: String, path: PathBuf },
     Fallback { reason: String },
 }
 
 impl fmt::Display for Source {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Nomarchy { name, path } | Self::Omarchy { name, path } => {
-                write!(f, "{name} ({})", paths::display(path))
-            }
+            Self::Nomarchy { name, path } => write!(f, "{name} ({})", paths::display(path)),
             Self::Fallback { reason } => write!(f, "built-in fallback ({reason})"),
         }
     }
 }
 
-/// The files that the active theme can come from, best first.
-pub fn candidate_palette_files() -> Vec<PathBuf> {
-    vec![
-        // nomarchy-theme-set writes this file in the Omarchy format.
-        paths::nomarchy_current_dir().join("colors.toml"),
-        paths::omarchy_state_dir().join("current/theme/colors.toml"),
-        // Layout of Omarchy versions before 4.
-        paths::omarchy_config_dir().join("current/theme/colors.toml"),
-    ]
+/// The file that nomarchy-theme-set writes for the current theme.
+pub fn palette_file() -> PathBuf {
+    paths::nomarchy_current_dir().join("colors.toml")
 }
 
 /// The files to watch for theme changes.
 pub fn watch_files() -> Vec<PathBuf> {
-    vec![
-        paths::nomarchy_current_dir().join("colors.toml"),
-        paths::omarchy_state_dir().join("current/theme.generation"),
-        paths::omarchy_state_dir().join("current/theme/colors.toml"),
-        paths::omarchy_config_dir().join("current/theme/colors.toml"),
-    ]
+    vec![palette_file()]
 }
 
-fn theme_name(colors_file: &std::path::Path) -> String {
-    if colors_file.starts_with(paths::nomarchy_current_dir()) {
-        return colors_file
-            .parent()
-            .and_then(|dir| std::fs::read_to_string(dir.join("name")).ok())
-            .map(|s| s.trim().to_owned())
-            .filter(|s| !s.is_empty())
-            .unwrap_or_else(|| "unknown".into());
-    }
-    let current = colors_file.parent().and_then(|p| p.parent());
-    current
-        .and_then(|dir| std::fs::read_to_string(dir.join("theme.name")).ok())
+fn theme_name() -> String {
+    std::fs::read_to_string(paths::nomarchy_current_dir().join("name"))
+        .ok()
         .map(|s| s.trim().to_owned())
         .filter(|s| !s.is_empty())
-        .or_else(|| {
-            // Older layouts: current/theme is a symlink to the theme directory.
-            colors_file
-                .parent()
-                .and_then(|p| std::fs::canonicalize(p).ok())
-                .and_then(|p| p.file_name().map(|n| n.to_string_lossy().into_owned()))
-        })
         .unwrap_or_else(|| "unknown".into())
 }
 
-/// Loads the active palette. A Nomarchy theme comes before an Omarchy theme.
+/// Loads the active Nomarchy palette.
 pub fn load_active() -> (Option<Palette>, Source) {
-    let mut reason = "no Nomarchy or Omarchy theme found".to_owned();
-    for path in candidate_palette_files() {
-        match std::fs::read_to_string(&path) {
-            Ok(text) => {
-                if let Some(palette) = Palette::parse_colors_toml(&text) {
-                    let name = theme_name(&path);
-                    let source = if path.starts_with(paths::nomarchy_current_dir()) {
-                        Source::Nomarchy { name, path }
-                    } else {
-                        Source::Omarchy { name, path }
-                    };
-                    return (Some(palette), source);
-                }
-                reason = format!("{} has no usable colors", paths::display(&path));
+    let path = palette_file();
+    let reason = match std::fs::read_to_string(&path) {
+        Ok(text) => match Palette::parse_colors_toml(&text) {
+            Some(palette) => {
+                let name = theme_name();
+                return (Some(palette), Source::Nomarchy { name, path });
             }
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-            Err(e) => reason = format!("{}: {e}", paths::display(&path)),
-        }
-    }
+            None => format!("{} has no usable colors", paths::display(&path)),
+        },
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => "no Nomarchy theme found".to_owned(),
+        Err(e) => format!("{}: {e}", paths::display(&path)),
+    };
     tracing::warn!("using the fallback palette: {reason}");
     (None, Source::Fallback { reason })
 }
@@ -516,7 +479,7 @@ not_a_color = "banana"
     }
 
     #[test]
-    fn parses_omarchy_colors() {
+    fn parses_colors_toml() {
         let palette = Palette::parse_colors_toml(SAMPLE).unwrap();
         assert_eq!(palette.dark, Some(true));
         assert_eq!(palette.colors["accent"].to_string(), "#89b4fa");

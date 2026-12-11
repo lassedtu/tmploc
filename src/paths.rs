@@ -42,14 +42,6 @@ pub fn log_file() -> PathBuf {
     state_dir().join("tmploc.log")
 }
 
-pub fn omarchy_state_dir() -> PathBuf {
-    xdg("XDG_STATE_HOME", ".local/state").join("omarchy")
-}
-
-pub fn omarchy_config_dir() -> PathBuf {
-    xdg("XDG_CONFIG_HOME", ".config").join("omarchy")
-}
-
 pub fn nomarchy_current_dir() -> PathBuf {
     xdg("XDG_CONFIG_HOME", ".config").join("nomarchy/current")
 }

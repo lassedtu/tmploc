@@ -1,10 +1,10 @@
 # tmploc
 
-tmploc is a launcher for Omarchy Linux. You use the keyboard to find and
+tmploc is a launcher for Nomarchy. You use the keyboard to find and
 open applications, files, commands and links.
 
-tmploc also operates on Nomarchy.
-Nomarchy is my own desktop for Arch Linux ARM. It is a work in progress.
+> **NOTE:** Nomarchy is my own desktop for Arch Linux ARM. It is a work
+> in progress. It is not released yet.
 
 tmploc is not a new idea. Raycast and oma-cast gave the ideas for
 tmploc. This project is my version of these launchers.
@@ -73,7 +73,7 @@ These features are available:
 - Favorites. A favorite stays at the top when the search field is empty.
 - A query history. Ctrl + Up shows the queries that you used before.
 - Aliases. An alias is a different name for an application.
-- Colors from the current Omarchy or Nomarchy theme. When you change the theme,
+- Colors from the current Nomarchy theme. When you change the theme,
   tmploc changes its colors immediately.
 - A background process (daemon) that keeps tmploc ready to open.
 
@@ -98,7 +98,7 @@ Later versions will add more features.
 
 You must have:
 
-- Omarchy Linux or Nomarchy, with Hyprland on Wayland.
+- Nomarchy, with Hyprland on Wayland.
 - GTK 4.
 - `gtk4-layer-shell`.
 - SQLite.
@@ -161,25 +161,22 @@ An Arch Linux package (PKGBUILD) will be available at a later time.
 
 ### 5.3. Set the keyboard shortcut
 
-Hyprland controls the keyboard shortcut. tmploc does not change your
-Hyprland configuration. You must add the shortcut yourself.
+On Nomarchy, Super + Space opens tmploc. You do not have to add a
+shortcut.
 
-Omarchy 4 uses Lua for the Hyprland configuration.
+To use a different shortcut, do these steps:
 
-1. Open the file `~/.config/hypr/bindings.lua`.
-2. Add these lines at the end of the file:
+1. Open the file `~/.config/hypr/hyprland.lua`.
+2. Add these lines below the `require("nomarchy")` line. Replace
+   `ALT + SPACE` with the shortcut that you want:
 
    ```lua
-   hl.unbind("ALT + SPACE")
-   o.bind("ALT + SPACE", "tmploc launcher", "tmploc toggle")
+   hl.unbind("SUPER + space")
+   hl.bind("ALT + SPACE", hl.dsp.exec_cmd("tmploc toggle"))
    ```
 
-   The first line removes the Omarchy default binding for Alt + Space.
-
-3. Save the file.
-4. Push Alt + Space. Make sure that the launcher opens.
-
-On Nomarchy, Super + Space opens tmploc. You do not have to add a shortcut.
+3. Save the file. Hyprland loads the change immediately.
+4. Push the shortcut. Make sure that the launcher opens.
 
 The first time that you push the shortcut, tmploc starts its daemon.
 Then the launcher opens immediately each time.
@@ -301,8 +298,7 @@ items, your quicklinks and the tmploc commands.
   The commands "Format JSON in Clipboard" and "Minify JSON in
   Clipboard" change the JSON text on the clipboard.
 - **System commands:** Type `lock`, `suspend`, `log out`, `reboot` or
-  `shut down`. On Omarchy, tmploc uses the Omarchy scripts. On other
-  systems, it uses `systemctl` and `loginctl`.
+  `shut down`. tmploc uses `systemctl` and `loginctl`.
 
 - **Windows:** Type a part of the window title or the application
   name. Push Enter to go to the window. The action panel can move the

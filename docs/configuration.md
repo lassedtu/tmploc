@@ -74,7 +74,7 @@ exact match always comes before a partial match.
 
 ## 4. Theme
 
-tmploc uses the colors of the current Omarchy or Nomarchy theme. You can replace
+tmploc uses the colors of the current Nomarchy theme. You can replace
 some colors.
 
 ```toml
