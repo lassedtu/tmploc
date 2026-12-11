@@ -91,7 +91,8 @@ Push Enter on it to type the keyword.
 ### 3.2. The provider protocol
 
 tmploc starts the provider when the query starts with the keyword and a
-space, for example `wt copenhagen`. tmploc does not start it for other
+space, for example `wt copenhagen`. Then tmploc shows only the results of
+the provider. tmploc does not start it for other
 queries, so a provider sees only the queries that are for it.
 
 tmploc waits `delay_ms` after the last key before it starts the
@@ -136,7 +137,8 @@ The first action of an item runs when you push Enter. The action panel
 | `id`       | No       | A stable text. tmploc uses the position if it is missing.  |
 | `title`    | Yes      | The first line. tmploc shortens it after 200 characters.   |
 | `subtitle` | No       | The second line. tmploc shortens it after 300 characters.  |
-| `icon`     | No       | An icon name, or `./file` in the extension folder.         |
+| `icon`     | No       | An icon name, `./file` in the extension folder, or an absolute path. |
+| `section`  | No       | The heading of the item. The default is the extension title. |
 | `actions`  | Yes      | One or more actions. tmploc skips an item with no actions. |
 
 Actions:

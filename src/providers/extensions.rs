@@ -266,14 +266,16 @@ pub fn load(root: &Path, disabled: &[String]) -> Loaded {
     loaded
 }
 
-/// A themed icon name, or a picture in the extension folder.
+/// A themed icon name, a picture in the extension folder, or a picture
+/// at an absolute path (for example one that the provider made in a cache).
 fn icon(name: Option<&str>, dir: &Path, fallback: &'static str) -> Icon {
     use gtk4::prelude::Cast;
+    let file = |path: &Path| {
+        Icon::Gio(gtk4::gio::FileIcon::new(&gtk4::gio::File::for_path(path)).upcast())
+    };
     match name {
-        Some(n) if n.starts_with("./") => {
-            let path = dir.join(&n[2..]);
-            Icon::Gio(gtk4::gio::FileIcon::new(&gtk4::gio::File::for_path(path)).upcast())
-        }
+        Some(n) if n.starts_with("./") => file(&dir.join(&n[2..])),
+        Some(n) if n.starts_with('/') => file(Path::new(n)),
         Some(n) if !n.is_empty() => Icon::Gio(gtk4::gio::ThemedIcon::new(n).upcast()),
         _ => Icon::Named(fallback),
     }
@@ -373,6 +375,10 @@ struct ResponseItem {
     #[serde(default)]
     subtitle: String,
     icon: Option<String>,
+    /// The heading of the item in the list. Empty gives the title of
+    /// the extension.
+    #[serde(default)]
+    section: String,
     #[serde(default)]
     actions: Vec<ResponseAction>,
 }
@@ -516,7 +522,11 @@ pub fn parse_response(output: &[u8], ext: &Extension) -> Result<Vec<Item>, Strin
                 track_usage: false,
                 confirm: None,
                 sensitive: false,
-                section: "",
+                section: if r.section.is_empty() {
+                    ""
+                } else {
+                    crate::search::section_name(&truncate(&r.section, 60))
+                },
             })
         })
         .collect();

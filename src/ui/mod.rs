@@ -36,19 +36,6 @@ const EXTENSION_DELAY: Duration = Duration::from_millis(150);
 
 /// A section title that lives as long as the program. Each title is
 /// kept one time.
-fn section_name(title: &str) -> &'static str {
-    use std::sync::Mutex;
-    static NAMES: Mutex<Vec<&'static str>> = Mutex::new(Vec::new());
-    let mut names = NAMES
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
-    if let Some(name) = names.iter().find(|n| **n == title) {
-        return name;
-    }
-    let name: &'static str = Box::leak(title.to_owned().into_boxed_str());
-    names.push(name);
-    name
-}
 
 const FILE_SEARCH_DELAY: Duration = Duration::from_millis(60);
 const RELOAD_DELAY: Duration = Duration::from_millis(250);
@@ -1072,24 +1059,26 @@ impl Launcher {
         self.state.borrow_mut().extension_timer = Some(id);
     }
 
-    /// Puts the results of an extension at the top.
+    /// Shows the results of an extension in place of all other results.
     fn extension_ready(&self, generation: u64, title: &str, items: Vec<Item>) {
         {
             let mut st = self.state.borrow_mut();
             if st.generation != generation {
                 return;
             }
-            let section = section_name(title);
+            let section = crate::search::section_name(title);
             let user = st.user.clone();
             let found: Vec<Item> = items
                 .into_iter()
                 .map(|mut item| {
-                    item.section = section;
+                    if item.section.is_empty() {
+                        item.section = section;
+                    }
                     crate::search::add_user_actions(&mut item, &user);
                     item
                 })
                 .collect();
-            st.results.splice(0..0, found);
+            st.results = found;
         }
         self.render(0);
     }
@@ -1238,6 +1227,13 @@ impl Launcher {
             } else {
                 None
             };
+            // A keyword query is only for its extension. Keep the results of the
+            // extension from the last query until the new results come, so that
+            // the list does not flash while the user types.
+            if let Some((ext, _)) = &extension {
+                let own = format!("ext:{}:", ext.name);
+                st.results.retain(|item| item.id.starts_with(&own));
+            }
             let search_files = view == View::Main
                 && extension.is_none()
                 && st.config.providers.files

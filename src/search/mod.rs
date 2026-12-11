@@ -11,6 +11,23 @@ use gtk4::gio;
 
 use crate::storage::UserData;
 
+/// A section heading that lives as long as the program. Headings come
+/// from extensions at run time, and an item keeps a `&'static str`.
+/// Each different heading is stored one time.
+pub fn section_name(title: &str) -> &'static str {
+    use std::sync::Mutex;
+    static NAMES: Mutex<Vec<&'static str>> = Mutex::new(Vec::new());
+    let mut names = NAMES
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    if let Some(name) = names.iter().find(|n| **n == title) {
+        return name;
+    }
+    let name: &'static str = Box::leak(title.to_owned().into_boxed_str());
+    names.push(name);
+    name
+}
+
 /// How an item draws its icon.
 #[derive(Clone, Debug)]
 pub enum Icon {
