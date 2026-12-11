@@ -156,8 +156,8 @@ impl Default for SearchConfig {
 pub struct ThemeConfig {
     /// `auto` (default), `dark` or `light`.
     pub mode: ThemeMode,
-    /// Opacity of the launcher background, 0.5 to 1.0 (default 1.0,
-    /// solid). Below 1.0 the background is see-through.
+    /// Opacity of the launcher background, 0.5 to 1.0 (default 0.72, the
+    /// same glass as the Nomarchy panels). 1.0 is solid.
     pub opacity: f64,
     /// Semantic color overrides, for example `accent = "#ff8800"`.
     pub colors: BTreeMap<String, String>,
@@ -167,7 +167,7 @@ impl Default for ThemeConfig {
     fn default() -> Self {
         Self {
             mode: ThemeMode::default(),
-            opacity: 1.0,
+            opacity: 0.72,
             colors: BTreeMap::new(),
         }
     }
@@ -577,7 +577,7 @@ pub const TEMPLATE: &str = r##"# tmploc configuration.
 
 # [theme]
 # mode = "auto"          # "auto", "dark" or "light"
-# opacity = 1.0          # 1.0 is solid. Lower values are see-through.
+# opacity = 0.72         # 1.0 is solid. Lower values are see-through.
 # [theme.colors]
 # accent = "#89b4fa"     # Also: background, surface, foreground, border, ...
 

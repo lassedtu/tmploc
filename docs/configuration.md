@@ -80,7 +80,7 @@ some colors.
 ```toml
 [theme]
 mode = "auto"   # "auto", "dark" or "light".
-opacity = 1.0   # 1.0 is solid. The minimum is 0.5.
+opacity = 0.72  # 1.0 is solid. The minimum is 0.5.
 
 [theme.colors]
 accent = "#ff8800"
@@ -99,8 +99,8 @@ and uses the default settings. Write colors as `#rrggbb` or `#rgb`. In
 names, `_` and `-` are the same.
 
 If `opacity` is less than 1.0, you can see through the launcher. tmploc
-does not blur the background. Text behind the launcher can make the
-results difficult to read.
+does not blur the background itself. Nomarchy tells Hyprland to blur the
+area behind the launcher, so that the launcher looks like frosted glass.
 
 ## 5. Files
 

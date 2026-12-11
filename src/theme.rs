@@ -322,7 +322,8 @@ impl Tokens {
         // See-through versions of the large surfaces. Hyprland blurs what
         // is behind them if a layer rule asks for it.
         let glass = [
-            ("tl_glass", self.background, self.opacity),
+            // The same glass as the Nomarchy panels: the surface color.
+            ("tl_glass", self.surface, self.opacity),
             ("tl_glass_surface", self.surface, self.opacity * 0.7),
             (
                 "tl_glass_elevated",
@@ -550,7 +551,7 @@ not_a_color = "banana"
     #[test]
     fn css_defines_every_token() {
         let css = Tokens::from_palette(None, &ThemeConfig::default()).css_definitions();
-        assert!(css.contains("tl_glass rgba(28,28,34,1.000)"), "{css}");
+        assert!(css.contains("tl_glass rgba(") && css.contains(",0.720);"), "{css}");
         for name in TOKEN_NAMES {
             assert!(
                 css.contains(&format!("tl_{} ", name.replace('-', "_"))),

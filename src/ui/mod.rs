@@ -61,7 +61,8 @@ struct Widgets {
     list: gtk4::ListBox,
     scroll: gtk4::ScrolledWindow,
     status: gtk4::Label,
-    primary_hint: gtk4::Label,
+    footer: gtk4::Box,
+    count: gtk4::Label,
     actions_panel: gtk4::Box,
     actions_list: gtk4::ListBox,
     css: gtk4::CssProvider,
@@ -1267,14 +1268,7 @@ impl Launcher {
             } else {
                 query.indices(&item.title)
             };
-            let show_category = st.view == View::Main;
-            list.append(&build_row(
-                item,
-                armed,
-                &highlight,
-                &st.accent,
-                show_category,
-            ));
+            list.append(&build_row(item, armed, &highlight, &st.accent));
         }
         let count = st.results.len();
         drop(st);
@@ -1321,6 +1315,8 @@ impl Launcher {
         self.state.borrow().results.get(index).cloned()
     }
 
+    /// The result count is in the search row. The footer shows only
+    /// messages, for example an error or "Copied".
     fn update_footer(&self) {
         let st = self.state.borrow();
         let status = &self.w.status;
@@ -1333,18 +1329,18 @@ impl Launcher {
             } else {
                 "tmploc-status-ok"
             });
-        } else if self.w.entry.text().trim().is_empty() {
-            status.set_text("tmploc");
+            self.w.footer.set_visible(true);
+        } else {
+            self.w.footer.set_visible(false);
+        }
+        if self.w.entry.text().trim().is_empty() {
+            self.w.count.set_text("");
         } else {
             let n = st.results.len();
-            status.set_text(&format!("{n} result{}", if n == 1 { "" } else { "s" }));
+            self.w
+                .count
+                .set_text(&format!("{n} result{}", if n == 1 { "" } else { "s" }));
         }
-        drop(st);
-        let label = self
-            .selected_item()
-            .and_then(|i| i.primary().map(|a| a.label.clone()))
-            .unwrap_or_else(|| "Open".into());
-        self.w.primary_hint.set_text(&label);
     }
 
     fn set_message(&self, text: impl Into<String>, is_error: bool) {
@@ -2252,7 +2248,6 @@ fn build_row(
     armed: bool,
     highlight: &[usize],
     accent: &str,
-    show_category: bool,
 ) -> gtk4::ListBoxRow {
     let row_box = gtk4::Box::new(gtk4::Orientation::Horizontal, 12);
 
@@ -2301,13 +2296,6 @@ fn build_row(
         text.append(&subtitle);
     }
     row_box.append(&text);
-
-    if show_category {
-        let category = gtk4::Label::new(Some(item.category.label()));
-        category.add_css_class("tmploc-category");
-        category.set_valign(gtk4::Align::Center);
-        row_box.append(&category);
-    }
 
     let row = gtk4::ListBoxRow::new();
     row.set_child(Some(&row_box));
@@ -2376,6 +2364,10 @@ fn build_widgets(app: &gtk4::Application, layer_shell: bool) -> Widgets {
     search_row.append(&view_label);
     search_row.append(&entry);
     entry.set_hexpand(true);
+    let count = gtk4::Label::new(None);
+    count.add_css_class("tmploc-count");
+    count.set_valign(gtk4::Align::Center);
+    search_row.append(&count);
 
     let divider = gtk4::Box::new(gtk4::Orientation::Horizontal, 0);
     divider.add_css_class("tmploc-divider");
@@ -2403,21 +2395,10 @@ fn build_widgets(app: &gtk4::Application, layer_shell: bool) -> Widgets {
     status.set_hexpand(true);
     status.set_ellipsize(pango::EllipsizeMode::End);
 
-    let primary_hint = gtk4::Label::new(Some("Open"));
-    primary_hint.add_css_class("tmploc-hint");
-    let actions_hint = gtk4::Label::new(Some("Actions"));
-    actions_hint.add_css_class("tmploc-hint");
-
     let footer = gtk4::Box::new(gtk4::Orientation::Horizontal, 6);
     footer.add_css_class("tmploc-footer");
     footer.append(&status);
-    footer.append(&primary_hint);
-    footer.append(&key_cap("↵"));
-    let spacer = gtk4::Box::new(gtk4::Orientation::Horizontal, 0);
-    spacer.set_width_request(10);
-    footer.append(&spacer);
-    footer.append(&actions_hint);
-    footer.append(&key_cap("Ctrl K"));
+    footer.set_visible(false);
 
     let column = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
     column.append(&search_row);
@@ -2461,7 +2442,8 @@ fn build_widgets(app: &gtk4::Application, layer_shell: bool) -> Widgets {
         list,
         scroll,
         status,
-        primary_hint,
+        footer,
+        count,
         actions_panel,
         actions_list,
         css,

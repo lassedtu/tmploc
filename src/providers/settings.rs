@@ -58,7 +58,7 @@ const SPECS: &[Spec] = &[
         key: "theme.opacity",
         title: "Opacity",
         description: "1.0 is solid. Lower values let you see through the launcher",
-        kind: Kind::Choice(&["1.0", "0.95", "0.9", "0.85"]),
+        kind: Kind::Choice(&["0.72", "0.85", "1.0"]),
         get: |c| f(c.theme.opacity),
     },
     Spec {
@@ -469,8 +469,8 @@ mod tests {
         assert_eq!(next_value(mode, "\"auto\""), "\"dark\"");
         assert_eq!(next_value(mode, "\"light\""), "\"auto\"");
         let opacity = find("theme.opacity").unwrap();
-        assert_eq!(next_value(opacity, &f(1.0)), "0.95");
-        assert_eq!(next_value(opacity, "0.7"), "1.0");
+        assert_eq!(next_value(opacity, &f(1.0)), "0.72");
+        assert_eq!(next_value(opacity, "0.85"), "1.0");
         let enabled = find("clipboard.enabled").unwrap();
         assert_eq!(next_value(enabled, "false"), "true");
     }

@@ -54,33 +54,6 @@ impl Category {
     pub fn is_answer(self) -> bool {
         matches!(self, Self::Calculator | Self::Conversion)
     }
-
-    pub fn label(self) -> &'static str {
-        match self {
-            Self::Calculator => "Calculator",
-            Self::Conversion => "Conversion",
-            Self::Application => "Application",
-            Self::Quicklink => "Quicklink",
-            Self::Command => "Command",
-            Self::Folder => "Folder",
-            Self::File => "File",
-            Self::Emoji => "Emoji",
-            Self::Clipboard => "Clipboard",
-            Self::Process => "Process",
-            Self::Setting => "Setting",
-            Self::Color => "Color",
-            Self::Note => "Note",
-            Self::Ssh => "SSH",
-            Self::Developer => "Developer",
-            Self::Web => "Web",
-            Self::Extension => "Extension",
-            Self::Snippet => "Snippet",
-            Self::Script => "Script",
-            Self::System => "System",
-            Self::Window => "Window",
-            Self::Workspace => "Workspace",
-        }
-    }
 }
 
 /// A view of the launcher. The main view searches everything; the other

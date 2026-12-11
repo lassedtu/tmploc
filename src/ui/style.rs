@@ -14,8 +14,8 @@ window.tmploc-window.background {
 .tmploc-root {
   background-color: @tl_glass;
   color: @tl_foreground;
-  border: 1px solid alpha(@tl_foreground, 0.12);
-  border-radius: 14px;
+  border: 1px solid alpha(@tl_foreground, 0.1);
+  border-radius: 16px;
 }
 
 .tmploc-search,
@@ -26,7 +26,7 @@ window.tmploc-window.background {
   box-shadow: none;
   outline: none;
   min-height: 30px;
-  padding: 14px 18px 13px 18px;
+  padding: 13px 18px 13px 20px;
   font-size: 17px;
   color: @tl_foreground;
   caret-color: @tl_accent;
@@ -46,7 +46,13 @@ window.tmploc-window.background {
 
 .tmploc-search > image {
   color: @tl_foreground_muted;
-  margin-right: 4px;
+  margin-right: 8px;
+}
+
+.tmploc-count {
+  color: @tl_foreground_muted;
+  font-size: 11px;
+  margin-right: 20px;
 }
 
 .tmploc-view {
@@ -64,7 +70,7 @@ window.tmploc-window.background {
 }
 
 .tmploc-divider {
-  background-color: @tl_border;
+  background-color: alpha(@tl_foreground, 0.1);
   min-height: 1px;
 }
 
@@ -85,11 +91,11 @@ scrolledwindow.tmploc-scroll scrollbar slider {
 
 list.tmploc-results {
   background: transparent;
-  padding: 6px 7px;
+  padding: 8px;
 }
 
 list.tmploc-results > row {
-  border-radius: 9px;
+  border-radius: 8px;
   padding: 6px 10px;
   margin: 1px 0;
   background: transparent;
@@ -102,7 +108,7 @@ list.tmploc-results > row:hover {
 }
 
 list.tmploc-results > row:selected {
-  background-color: @tl_selection;
+  background-color: alpha(@tl_foreground, 0.07);
 }
 
 .tmploc-title {
@@ -111,23 +117,18 @@ list.tmploc-results > row:selected {
 
 .tmploc-section {
   color: @tl_foreground_muted;
-  font-size: 0.78em;
+  font-size: 11px;
   font-weight: 600;
-  padding: 10px 10px 4px 10px;
+  padding: 12px 10px 4px 10px;
 }
 
 .tmploc-section-first {
   padding-top: 2px;
 }
 
-.tmploc-subtitle,
-.tmploc-category {
+.tmploc-subtitle {
   color: @tl_foreground_muted;
-  font-size: 0.88em;
-}
-
-.tmploc-category {
-  font-size: 0.82em;
+  font-size: 0.85em;
 }
 
 .tmploc-confirm {
@@ -150,10 +151,8 @@ list.tmploc-results > row:selected {
 }
 
 .tmploc-footer {
-  background-color: @tl_glass_surface;
-  border-top: 1px solid @tl_border;
-  border-radius: 0 0 14px 14px;
-  padding: 7px 12px 7px 16px;
+  border-top: 1px solid alpha(@tl_foreground, 0.1);
+  padding: 8px 20px;
   font-size: 0.85em;
   color: @tl_foreground_muted;
 }
@@ -182,11 +181,11 @@ list.tmploc-results > row:selected {
 
 .tmploc-actions {
   background-color: @tl_glass_elevated;
-  border: 1px solid @tl_border;
-  border-radius: 11px;
+  border: 1px solid alpha(@tl_foreground, 0.1);
+  border-radius: 12px;
   box-shadow: 0 6px 16px alpha(black, 0.22);
   padding: 5px;
-  margin: 0 10px 44px 0;
+  margin: 0 10px 10px 0;
   color: @tl_foreground;
 }
 
@@ -208,6 +207,6 @@ list.tmploc-results > row:selected {
 }
 
 .tmploc-actions list > row:selected {
-  background-color: @tl_selection;
+  background-color: alpha(@tl_foreground, 0.07);
 }
 ";
