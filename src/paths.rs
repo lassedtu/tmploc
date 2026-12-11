@@ -50,6 +50,10 @@ pub fn omarchy_config_dir() -> PathBuf {
     xdg("XDG_CONFIG_HOME", ".config").join("omarchy")
 }
 
+pub fn nomarchy_current_dir() -> PathBuf {
+    xdg("XDG_CONFIG_HOME", ".config").join("nomarchy/current")
+}
+
 /// The directory for the socket and the lock file.
 pub fn runtime_dir() -> PathBuf {
     env::var_os("XDG_RUNTIME_DIR")

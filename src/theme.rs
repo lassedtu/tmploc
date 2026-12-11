@@ -1,6 +1,6 @@
-//! Omarchy theme loading and semantic color tokens.
+//! Theme loading and semantic color tokens.
 //!
-//! The raw palette comes from the active Omarchy theme. It is mapped to a
+//! The raw palette comes from the active Nomarchy or Omarchy theme. It is mapped to a
 //! small set of semantic tokens that the stylesheet uses. A theme that
 //! lacks a key, or no theme at all, falls back to a built-in palette.
 
@@ -344,6 +344,7 @@ impl Tokens {
 /// Where the active theme came from.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Source {
+    Nomarchy { name: String, path: PathBuf },
     Omarchy { name: String, path: PathBuf },
     Fallback { reason: String },
 }
@@ -351,7 +352,9 @@ pub enum Source {
 impl fmt::Display for Source {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Omarchy { name, path } => write!(f, "{name} ({})", paths::display(path)),
+            Self::Nomarchy { name, path } | Self::Omarchy { name, path } => {
+                write!(f, "{name} ({})", paths::display(path))
+            }
             Self::Fallback { reason } => write!(f, "built-in fallback ({reason})"),
         }
     }
@@ -360,6 +363,8 @@ impl fmt::Display for Source {
 /// The files that the active theme can come from, best first.
 pub fn candidate_palette_files() -> Vec<PathBuf> {
     vec![
+        // nomarchy-theme-set writes this file in the Omarchy format.
+        paths::nomarchy_current_dir().join("colors.toml"),
         paths::omarchy_state_dir().join("current/theme/colors.toml"),
         // Layout of Omarchy versions before 4.
         paths::omarchy_config_dir().join("current/theme/colors.toml"),
@@ -369,6 +374,7 @@ pub fn candidate_palette_files() -> Vec<PathBuf> {
 /// The files to watch for theme changes.
 pub fn watch_files() -> Vec<PathBuf> {
     vec![
+        paths::nomarchy_current_dir().join("colors.toml"),
         paths::omarchy_state_dir().join("current/theme.generation"),
         paths::omarchy_state_dir().join("current/theme/colors.toml"),
         paths::omarchy_config_dir().join("current/theme/colors.toml"),
@@ -376,6 +382,14 @@ pub fn watch_files() -> Vec<PathBuf> {
 }
 
 fn theme_name(colors_file: &std::path::Path) -> String {
+    if colors_file.starts_with(paths::nomarchy_current_dir()) {
+        return colors_file
+            .parent()
+            .and_then(|dir| std::fs::read_to_string(dir.join("name")).ok())
+            .map(|s| s.trim().to_owned())
+            .filter(|s| !s.is_empty())
+            .unwrap_or_else(|| "unknown".into());
+    }
     let current = colors_file.parent().and_then(|p| p.parent());
     current
         .and_then(|dir| std::fs::read_to_string(dir.join("theme.name")).ok())
@@ -391,15 +405,20 @@ fn theme_name(colors_file: &std::path::Path) -> String {
         .unwrap_or_else(|| "unknown".into())
 }
 
-/// Loads the active Omarchy palette.
+/// Loads the active palette. A Nomarchy theme comes before an Omarchy theme.
 pub fn load_active() -> (Option<Palette>, Source) {
-    let mut reason = "no Omarchy theme found".to_owned();
+    let mut reason = "no Nomarchy or Omarchy theme found".to_owned();
     for path in candidate_palette_files() {
         match std::fs::read_to_string(&path) {
             Ok(text) => {
                 if let Some(palette) = Palette::parse_colors_toml(&text) {
                     let name = theme_name(&path);
-                    return (Some(palette), Source::Omarchy { name, path });
+                    let source = if path.starts_with(paths::nomarchy_current_dir()) {
+                        Source::Nomarchy { name, path }
+                    } else {
+                        Source::Omarchy { name, path }
+                    };
+                    return (Some(palette), source);
                 }
                 reason = format!("{} has no usable colors", paths::display(&path));
             }
