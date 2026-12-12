@@ -82,6 +82,9 @@ struct State {
     config_timer: Option<glib::SourceId>,
     apps_timer: Option<glib::SourceId>,
     monitors: Vec<gio::FileMonitor>,
+    /// Tells when an app is installed or removed. GIO stops the monitor when
+    /// the last reference goes, so keep one here.
+    app_monitor: Option<gio::AppInfoMonitor>,
     /// The accent color, for match highlights.
     accent: String,
     view: View,
@@ -167,6 +170,7 @@ impl Launcher {
                 config_timer: None,
                 apps_timer: None,
                 monitors: Vec::new(),
+                app_monitor: None,
                 accent: String::new(),
                 view: View::Main,
                 clips: Vec::new(),
@@ -894,7 +898,9 @@ impl Launcher {
         self.state.borrow_mut().monitors = monitors;
 
         let this = Rc::clone(self);
-        gio::AppInfoMonitor::get().connect_changed(move |_| this.schedule_apps_reload());
+        let app_monitor = gio::AppInfoMonitor::get();
+        app_monitor.connect_changed(move |_| this.schedule_apps_reload());
+        self.state.borrow_mut().app_monitor = Some(app_monitor);
     }
 
     fn monitor(
