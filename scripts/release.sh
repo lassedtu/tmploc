@@ -10,13 +10,13 @@
 # Settings (environment):
 #   TMPLOC_REPO          GitHub repository (default: lassedtu/tmploc)
 #   TMPLOC_SIGNING_KEY   minisign secret key
-#                        (default: ~/.local/share/tmploc-release/minisign.key)
+#                        (default: ~/.config/tmploc/signing/tmploc.key)
 #   TMPLOC_NO_PUBLISH=1  Make the files in dist/, but do not publish them.
 set -euo pipefail
 
 version=${1:?Usage: scripts/release.sh VERSION}
 repo=${TMPLOC_REPO:-lassedtu/tmploc}
-key=${TMPLOC_SIGNING_KEY:-$HOME/.local/share/tmploc-release/minisign.key}
+key=${TMPLOC_SIGNING_KEY:-$HOME/.config/tmploc/signing/tmploc.key}
 cd "$(dirname "$0")/.."
 
 crate_version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n1)
