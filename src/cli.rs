@@ -16,6 +16,7 @@ Commands:
   quit      Stop the daemon
   emoji     Open the launcher in the emoji view
   clipboard Open the launcher in the clipboard view
+  query T   Open the launcher with the text T in the search field
   update    Look for a new release and install it (--check: only look)
   daemon    Run the daemon in the foreground
 
@@ -80,6 +81,12 @@ where
         .collect::<Vec<_>>()
         .as_slice()
     {
+        ["query", text] => {
+            return Ok(Command::Client {
+                request: Request::Query((*text).to_owned()),
+                no_layer_shell: false,
+            });
+        }
         ["update"] => return Ok(Command::Update { check_only: false }),
         ["update", "--check"] | ["--check", "update"] => {
             return Ok(Command::Update { check_only: true });
@@ -106,7 +113,7 @@ where
                 }
                 command = Some(match name {
                     "daemon" => "daemon",
-                    other => Request::parse(other).map_or("toggle", Request::as_str),
+                    other => Request::parse(other).map_or("toggle", |r| r.as_str()),
                 });
             }
             _ => return Err(ParseError::UnknownArgument(arg)),
@@ -151,6 +158,10 @@ mod tests {
         for request in Request::ALL {
             assert_eq!(parse_strs(&[request.as_str()]), Ok(client(request)));
         }
+        assert_eq!(
+            parse_strs(&["query", "nm theme "]),
+            Ok(client(Request::Query("nm theme ".into())))
+        );
     }
 
     #[test]

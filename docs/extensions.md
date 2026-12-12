@@ -69,9 +69,16 @@ command = ["xdg-open", "https://example.org/radar"]
 keywords = ["rain"]
 # aliases, cwd, terminal, confirm, output: see docs/configuration.md.
 
+# A command can put text in the search field in place of a program:
+# use query and no command. This opens the results of a provider.
+[[commands]]
+title = "Weather in Copenhagen"
+query = "weather copenhagen"
+
 # Zero or one search provider.
 [provider]
 keyword = "wt"                 # Required. One word.
+aliases = ["weather"]          # Optional. More words that start it.
 command = ["./provider.py"]    # Required.
 timeout_ms = 3000              # Optional. 100 to 10000. Default: 3000.
 delay_ms = 150                 # Optional. 0 to 2000. Default: 150.

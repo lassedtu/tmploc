@@ -13,7 +13,7 @@ const START_TIMEOUT: Duration = Duration::from_secs(5);
 
 pub fn run(request: Request, no_layer_shell: bool) -> ExitCode {
     let socket = paths::socket_file();
-    let reply = match ipc::send(&socket, request) {
+    let reply = match ipc::send(&socket, &request) {
         Ok(reply) => reply,
         Err(e) if is_not_running(&e) => match request {
             Request::Hide | Request::Quit => return ExitCode::SUCCESS,
@@ -25,7 +25,11 @@ pub fn run(request: Request, no_layer_shell: bool) -> ExitCode {
                 eprintln!("tmploc is not running");
                 return ExitCode::FAILURE;
             }
-            Request::Toggle | Request::Show | Request::Emoji | Request::Clipboard => {
+            Request::Toggle
+            | Request::Show
+            | Request::Emoji
+            | Request::Clipboard
+            | Request::Query(_) => {
                 let started =
                     std::env::current_exe().and_then(|exe| start_daemon(&exe, no_layer_shell));
                 if let Err(e) = started {
@@ -37,7 +41,7 @@ pub fn run(request: Request, no_layer_shell: bool) -> ExitCode {
                 } else {
                     request
                 };
-                match ipc::send(&socket, request) {
+                match ipc::send(&socket, &request) {
                     Ok(reply) => reply,
                     Err(e) => {
                         eprintln!("tmploc: the daemon does not answer: {e}");
@@ -123,7 +127,7 @@ fn ask(question: &str) -> bool {
 /// Stops the daemon and waits until its socket is gone.
 fn stop_daemon() -> bool {
     let socket = paths::socket_file();
-    if ipc::send(&socket, Request::Quit).is_err() {
+    if ipc::send(&socket, &Request::Quit).is_err() {
         return false;
     }
     let started = Instant::now();
@@ -284,7 +288,7 @@ pub fn finish_update(old_pid: u32) -> ExitCode {
             let mut saved = update::Saved::load();
             saved.available = None;
             saved.save();
-            let _ = ipc::send(&paths::socket_file(), Request::Show);
+            let _ = ipc::send(&paths::socket_file(), &Request::Show);
             let version = Command::new(&exe)
                 .arg("--version")
                 .output()

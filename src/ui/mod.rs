@@ -234,6 +234,13 @@ impl Launcher {
                 self.set_view(View::Clipboard);
                 Reply::Ok(String::new())
             }
+            Request::Query(text) => {
+                self.show();
+                self.set_view(View::Main);
+                self.w.entry.set_text(&text);
+                self.w.entry.set_position(-1);
+                Reply::Ok(String::new())
+            }
             Request::Hide => {
                 self.hide();
                 Reply::Ok(String::new())

@@ -16,7 +16,7 @@ pub const MAX_REQUEST: u64 = 64;
 /// the start-up check of the client.
 pub const EMPTY_REQUEST: &str = "empty request";
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Request {
     Toggle,
     Show,
@@ -28,6 +28,8 @@ pub enum Request {
     Emoji,
     /// Open the launcher in the clipboard view.
     Clipboard,
+    /// Open the launcher with this text in the search field.
+    Query(String),
 }
 
 impl Request {
@@ -42,7 +44,8 @@ impl Request {
         Self::Clipboard,
     ];
 
-    pub fn as_str(self) -> &'static str {
+    /// The request name. A query also sends its text: see `encode`.
+    pub fn as_str(&self) -> &'static str {
         match self {
             Self::Toggle => "toggle",
             Self::Show => "show",
@@ -52,10 +55,24 @@ impl Request {
             Self::Quit => "quit",
             Self::Emoji => "emoji",
             Self::Clipboard => "clipboard",
+            Self::Query(_) => "query",
+        }
+    }
+
+    /// The request line, without the newline.
+    pub fn encode(&self) -> String {
+        match self {
+            Self::Query(text) => format!("query {text}"),
+            other => other.as_str().to_owned(),
         }
     }
 
     pub fn parse(text: &str) -> Option<Self> {
+        // The text of a query keeps its spaces: "nm theme " is not "nm theme".
+        let line = text.trim_end_matches(['\n', '\r']);
+        if let Some(query) = line.strip_prefix("query ") {
+            return Some(Self::Query(query.to_owned()));
+        }
         Self::ALL.into_iter().find(|r| r.as_str() == text.trim())
     }
 }
@@ -101,11 +118,11 @@ pub fn read_request(stream: &UnixStream) -> Result<Request, String> {
 }
 
 /// Sends a request and waits for the reply. Used by the client.
-pub fn send(socket: &Path, request: Request) -> std::io::Result<Reply> {
+pub fn send(socket: &Path, request: &Request) -> std::io::Result<Reply> {
     let mut stream = UnixStream::connect(socket)?;
     stream.set_write_timeout(Some(Duration::from_secs(2)))?;
     stream.set_read_timeout(Some(Duration::from_secs(10)))?;
-    stream.write_all(format!("{}\n", request.as_str()).as_bytes())?;
+    stream.write_all(format!("{}\n", request.encode()).as_bytes())?;
     stream.shutdown(std::net::Shutdown::Write)?;
     let mut text = String::new();
     stream.read_to_string(&mut text)?;
@@ -119,10 +136,15 @@ mod tests {
     #[test]
     fn requests_round_trip() {
         for r in Request::ALL {
-            assert_eq!(Request::parse(r.as_str()), Some(r));
+            assert_eq!(Request::parse(r.as_str()), Some(r.clone()));
             assert_eq!(Request::parse(&format!("{}\n", r.as_str())), Some(r));
         }
         assert_eq!(Request::parse("rm -rf"), None);
+        let query = Request::Query("nm theme ".into());
+        assert_eq!(
+            Request::parse(&format!("{}\n", query.encode())),
+            Some(query)
+        );
         assert_eq!(Request::parse(""), None);
     }
 

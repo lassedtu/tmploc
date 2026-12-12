@@ -54,7 +54,11 @@ struct ManifestCommand {
     title: String,
     #[serde(default)]
     subtitle: String,
+    /// The program to run. A command has this or `query`.
+    #[serde(default)]
     command: Vec<String>,
+    /// Put this text in the search field, for example "nm theme ".
+    query: Option<String>,
     #[serde(default)]
     aliases: Vec<String>,
     #[serde(default)]
@@ -73,6 +77,9 @@ struct ManifestCommand {
 #[serde(deny_unknown_fields)]
 struct ManifestProvider {
     keyword: String,
+    /// More words that start the provider, for example the full name.
+    #[serde(default)]
+    aliases: Vec<String>,
     command: Vec<String>,
     timeout_ms: Option<u64>,
     /// The pause in typing before the provider starts.
@@ -83,9 +90,17 @@ struct ManifestProvider {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Provider {
     pub keyword: String,
+    pub aliases: Vec<String>,
     pub argv: Vec<String>,
     pub timeout: Duration,
     pub delay: Duration,
+}
+
+impl Provider {
+    /// The keyword and its aliases.
+    pub fn words(&self) -> impl Iterator<Item = &str> {
+        std::iter::once(self.keyword.as_str()).chain(self.aliases.iter().map(String::as_str))
+    }
 }
 
 /// An extension that tmploc could read.
@@ -175,9 +190,19 @@ fn load_one(dir: &Path) -> Result<Extension, String> {
         .commands
         .into_iter()
         .map(|c| {
+            let command = match (&c.query, c.command.is_empty()) {
+                (Some(_), true) => Vec::new(),
+                (Some(_), false) => {
+                    return Err(format!(
+                        "the command '{}' has a command and a query",
+                        c.title
+                    ));
+                }
+                (None, _) => resolve_argv(&c.command, dir)?,
+            };
             let script = Script {
                 title: c.title.clone(),
-                command: resolve_argv(&c.command, dir)?,
+                command,
                 aliases: c.aliases.clone(),
                 cwd: Some(
                     c.cwd
@@ -194,12 +219,21 @@ fn load_one(dir: &Path) -> Result<Extension, String> {
     let provider = manifest
         .provider
         .map(|p| {
-            let keyword = p.keyword.trim().to_lowercase();
-            if keyword.is_empty() || keyword.contains(char::is_whitespace) {
-                return Err("the provider keyword must be one word".to_owned());
-            }
-            Ok(Provider {
-                keyword,
+            let one_word = |text: &str| {
+                let word = text.trim().to_lowercase();
+                if word.is_empty() || word.contains(char::is_whitespace) {
+                    Err("the provider keyword and its aliases must be one word".to_owned())
+                } else {
+                    Ok(word)
+                }
+            };
+            Ok::<Provider, String>(Provider {
+                keyword: one_word(&p.keyword)?,
+                aliases: p
+                    .aliases
+                    .iter()
+                    .map(|a| one_word(a))
+                    .collect::<Result<_, String>>()?,
                 argv: resolve_argv(&p.command, dir)?,
                 timeout: Duration::from_millis(
                     p.timeout_ms
@@ -245,11 +279,15 @@ pub fn load(root: &Path, disabled: &[String]) -> Loaded {
                     loaded
                         .errors
                         .push((folder, format!("the name '{}' is used two times", ext.name)));
-                } else if let Some(other) = loaded.extensions.iter().find(|e| {
-                    e.provider.is_some()
-                        && e.provider.as_ref().map(|p| &p.keyword)
-                            == ext.provider.as_ref().map(|p| &p.keyword)
-                }) {
+                } else if let Some(other) =
+                    loaded
+                        .extensions
+                        .iter()
+                        .find(|e| match (&e.provider, &ext.provider) {
+                            (Some(a), Some(b)) => a.words().any(|w| b.words().any(|v| v == w)),
+                            _ => false,
+                        })
+                {
                     loaded
                         .errors
                         .push((folder, format!("{} uses the same keyword", other.title)));
@@ -298,6 +336,9 @@ pub fn command_items(extensions: &[Extension]) -> Vec<Item> {
                 format!("{} · {}", ext.title, cmd.subtitle)
             };
             item.keywords.extend(cmd.keywords.iter().cloned());
+            if let Some(query) = &cmd.query {
+                item.actions = vec![Action::new("Open", ActionKind::SetQuery(query.clone()))];
+            }
             item.icon = icon(
                 cmd.icon.as_deref().or(ext.icon.as_deref()),
                 &ext.dir,
@@ -339,6 +380,7 @@ pub fn query_scripts(extensions: &[Extension]) -> Vec<Script> {
     extensions
         .iter()
         .flat_map(|e| e.commands.iter().map(|(s, _)| s.clone()))
+        .filter(|s| !s.command.is_empty())
         .collect()
 }
 
@@ -354,7 +396,11 @@ pub fn match_provider<'a>(
     let word = word.to_lowercase();
     extensions
         .iter()
-        .find(|e| e.provider.as_ref().is_some_and(|p| p.keyword == word))
+        .find(|e| {
+            e.provider
+                .as_ref()
+                .is_some_and(|p| p.words().any(|w| w == word))
+        })
         .map(|e| (e, rest.trim().to_owned()))
 }
 
@@ -694,6 +740,71 @@ keyword = "echo"
 command = ["./provider.sh"]
 timeout_ms = 2000
 "#;
+
+    #[test]
+    fn query_commands_and_provider_aliases() {
+        let root = temp("query");
+        let dir = make(
+            &root.0,
+            "nm",
+            r#"
+api = 1
+name = "nm"
+title = "Nomarchy"
+
+[[commands]]
+title = "Change the Theme"
+query = "nm theme "
+
+[provider]
+keyword = "nm"
+aliases = ["Nomarchy"]
+command = ["./provider.sh"]
+"#,
+        );
+        write(
+            &dir.join("provider.sh"),
+            "#!/bin/sh
+",
+            0o755,
+        );
+        make(
+            &root.0,
+            "both",
+            "api = 1\nname = \"both\"\ntitle = \"B\"\n[[commands]]\ntitle = \"X\"\ncommand = [\"true\"]\nquery = \"x\"\n",
+        );
+        make(
+            &root.0,
+            "zclash",
+            "api = 1\nname = \"clash\"\ntitle = \"C\"\n[provider]\nkeyword = \"nomarchy\"\ncommand = [\"true\"]\n",
+        );
+        let loaded = load(&root.0, &[]);
+        assert_eq!(loaded.extensions.len(), 1, "{:?}", loaded.errors);
+        assert!(
+            loaded
+                .errors
+                .iter()
+                .any(|(f, e)| f == "both" && e.contains("a command and a query"))
+        );
+        assert!(
+            loaded
+                .errors
+                .iter()
+                .any(|(f, e)| f == "zclash" && e.contains("same keyword"))
+        );
+
+        let items = command_items(&loaded.extensions);
+        let theme = items
+            .iter()
+            .find(|i| i.title == "Change the Theme")
+            .unwrap();
+        assert!(matches!(&theme.actions[0].kind, ActionKind::SetQuery(q) if q == "nm theme "));
+        assert_eq!(query_scripts(&loaded.extensions), Vec::<Script>::new());
+
+        let (ext, rest) = match_provider(&loaded.extensions, "nomarchy theme dark").unwrap();
+        assert_eq!((ext.name.as_str(), rest.as_str()), ("nm", "theme dark"));
+        assert!(match_provider(&loaded.extensions, "nm install").is_some());
+    }
 
     #[test]
     fn loads_commands_and_providers() {
